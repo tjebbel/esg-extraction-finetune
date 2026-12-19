@@ -1,0 +1,165 @@
+"""Evaluate a model on the test sets, compare runs, and gate a release.
+
+    python -m extract.evaluate --model Qwen/Qwen2.5-0.5B-Instruct --name base
+    python -m extract.evaluate --model Qwen/Qwen2.5-0.5B-Instruct --adapter adapters/qwen2.5-0.5b-esg --name finetuned
+    python -m extract.evaluate --api anthropic --name claude          # optional: a large model, prompted
+    python -m extract.evaluate --compare                              # reports/results.md
+    python -m extract.evaluate --gate reports/eval_finetuned.json     # exit 1 if below the thresholds
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+from pathlib import Path
+from typing import Protocol
+
+from .metrics import score
+from .prompts import SYSTEM, chat
+
+ROOT = Path(__file__).resolve().parents[1]
+DATA = ROOT / "data" / "processed"
+REPORTS = ROOT / "reports"
+SETS = {"synthetic": DATA / "eval_synthetic.jsonl", "handwritten": DATA / "eval_handwritten.jsonl"}
+GATE_CONFIG = ROOT / "configs" / "gate.yaml"
+
+
+class Predictor(Protocol):
+    name: str
+
+    def predict(self, text: str) -> str: ...
+
+
+class MLXPredictor:
+    """A local model on Apple silicon through mlx-lm, optionally with a LoRA adapter. Greedy decoding."""
+
+    def __init__(self, model: str, adapter: str | None = None, max_tokens: int = 220):
+        from mlx_lm import generate, load
+
+        self._generate = generate
+        self.model, self.tokenizer = load(model, adapter_path=adapter)
+        self.max_tokens = max_tokens
+        self.name = f"{model}" + (f" + {Path(adapter).name}" if adapter else "")
+
+    def predict(self, text: str) -> str:
+        prompt = self.tokenizer.apply_chat_template(chat(text), add_generation_prompt=True, tokenize=False)
+        return self._generate(self.model, self.tokenizer, prompt=prompt, max_tokens=self.max_tokens, verbose=False)
+
+
+class APIPredictor:
+    """A hosted model through the provider-neutral client (anthropic, openai or ollama)."""
+
+    def __init__(self, provider: str, model: str | None = None):
+        from .llm import Message, get_llm
+
+        self._message = Message
+        self.llm = get_llm(provider, model)
+        self.name = f"{provider}:{self.llm.model}"
+
+    def predict(self, text: str) -> str:
+        return self.llm.chat(SYSTEM, [self._message("user", text)], max_tokens=400).text
+
+
+def load_set(path: Path, limit: int | None = None) -> list[dict]:
+    rows = [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
+    return rows[:limit] if limit else rows
+
+
+def run(predictor: Predictor, name: str, sets: list[str], limit: int | None = None, reports: Path = REPORTS) -> dict:
+    reports.mkdir(parents=True, exist_ok=True)
+    result = {"name": name, "model": predictor.name, "sets": {}}
+    for set_name in sets:
+        rows = load_set(SETS[set_name], limit)
+        started = time.time()
+        outputs = []
+        for i, row in enumerate(rows, 1):
+            outputs.append(predictor.predict(row["text"]))
+            if i % 25 == 0:
+                print(f"  {set_name}: {i}/{len(rows)}", file=sys.stderr)
+        seconds = time.time() - started
+        metrics = score(outputs, [row["answer"] for row in rows])
+        metrics["seconds_per_example"] = round(seconds / max(len(rows), 1), 3)
+        result["sets"][set_name] = metrics
+        with open(reports / f"predictions_{name}_{set_name}.jsonl", "w") as fh:
+            for row, output in zip(rows, outputs):
+                fh.write(json.dumps({"text": row["text"], "answer": row["answer"], "output": output}, ensure_ascii=False) + "\n")
+    (reports / f"eval_{name}.json").write_text(json.dumps(result, indent=2))
+    return result
+
+
+def compare(reports: Path = REPORTS) -> str:
+    """A Markdown table of every eval_*.json in reports/."""
+    runs = [json.loads(p.read_text()) for p in sorted(reports.glob("eval_*.json"))]
+    lines = ["| Run | Model | Test set | Valid JSON | Field accuracy | Exact match | Invented | Missed | s/example |", "|---|---|---|---|---|---|---|---|---|"]
+    for r in runs:
+        for set_name, m in r["sets"].items():
+            lines.append(
+                f"| {r['name']} | {r['model']} | {set_name} ({m['n']}) | {m['json_valid']:.0%} | {m['field_accuracy']:.1%} | "
+                f"{m['exact_match']:.0%} | {m['invented']:.1%} | {m['missed']:.1%} | {m.get('seconds_per_example', 0):.2f} |"
+            )
+    table = "\n".join(lines)
+    (reports / "results.md").write_text("# Evaluation results\n\n" + table + "\n")
+    return table
+
+
+def gate(result_path: Path, config_path: Path = GATE_CONFIG) -> list[str]:
+    """Return the thresholds a run fails; empty means it may be released."""
+    import yaml
+
+    thresholds = yaml.safe_load(config_path.read_text())
+    result = json.loads(result_path.read_text())
+    failures = []
+    for set_name, minimums in thresholds.items():
+        metrics = result["sets"].get(set_name)
+        if metrics is None:
+            failures.append(f"{set_name}: not evaluated")
+            continue
+        for metric, minimum in minimums.items():
+            if metrics[metric] < minimum:
+                failures.append(f"{set_name} {metric} {metrics[metric]:.3f} < {minimum}")
+    return failures
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Evaluate extraction models")
+    parser.add_argument("--model", help="Hugging Face id or local path of an MLX model")
+    parser.add_argument("--adapter", help="LoRA adapter folder")
+    parser.add_argument("--api", choices=["anthropic", "openai", "ollama"], help="Evaluate a hosted model instead")
+    parser.add_argument("--api-model", help="Model name for --api")
+    parser.add_argument("--name", help="Run name for the report files")
+    parser.add_argument("--sets", default="synthetic,handwritten")
+    parser.add_argument("--limit", type=int, help="Only the first N examples per set")
+    parser.add_argument("--compare", action="store_true", help="Write reports/results.md")
+    parser.add_argument("--gate", type=Path, help="Check a result file against configs/gate.yaml")
+    args = parser.parse_args()
+
+    if args.gate:
+        failures = gate(args.gate)
+        if failures:
+            print("Gate failed:\n  " + "\n  ".join(failures))
+            print("Retrain: add or fix data for the weak fields (see reports/predictions_*), or train longer.")
+            return 1
+        print("Gate passed.")
+        return 0
+    if args.compare:
+        print(compare())
+        return 0
+    if args.api:
+        from dotenv import load_dotenv
+
+        load_dotenv()
+        predictor: Predictor = APIPredictor(args.api, args.api_model)
+    elif args.model:
+        predictor = MLXPredictor(args.model, args.adapter)
+    else:
+        parser.error("give --model, --api, --compare or --gate")
+    name = args.name or ("finetuned" if args.adapter else "base")
+    result = run(predictor, name, args.sets.split(","), args.limit)
+    for set_name, m in result["sets"].items():
+        print(f"{name} on {set_name} ({m['n']}): valid JSON {m['json_valid']:.0%}, field accuracy {m['field_accuracy']:.1%}, exact match {m['exact_match']:.0%}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

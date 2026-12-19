@@ -1,0 +1,24 @@
+# mlx-lm LoRA fine-tuning: mlx_lm.lora --config configs/lora.yaml
+model: Qwen/Qwen2.5-0.5B-Instruct
+train: true
+data: data/processed
+fine_tune_type: lora
+seed: 42
+
+num_layers: 16            # LoRA on the top 16 of 24 transformer blocks
+lora_parameters:
+  rank: 16
+  scale: 20.0
+  dropout: 0.05
+
+batch_size: 8
+iters: 600                # about 2 epochs of 2,400+ examples
+learning_rate: 5.0e-5
+mask_prompt: true         # learn the answer only, not the prompt
+max_seq_length: 1024
+
+steps_per_report: 20
+steps_per_eval: 100
+val_batches: 25
+save_every: 200
+adapter_path: adapters/qwen2.5-0.5b-esg

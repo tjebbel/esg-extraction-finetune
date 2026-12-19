@@ -1,0 +1,8 @@
+# Minimum scores before a model may be published (python -m extract.evaluate --gate ...).
+synthetic:
+  json_valid: 0.98
+  field_accuracy: 0.95
+  exact_match: 0.75
+handwritten:
+  json_valid: 0.95
+  field_accuracy: 0.90

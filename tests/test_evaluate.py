@@ -1,0 +1,55 @@
+import json
+
+from extract import evaluate
+from extract.metrics import score
+from extract.prepare import build
+from extract.schema import KEYS, to_json
+
+GOLD = {key: None for key in KEYS} | {"reporting_year": 2025, "electricity_kwh": 182400}
+
+
+def test_score_counts_fields_exact_matches_and_errors():
+    right = to_json(GOLD)
+    wrong_unit = to_json(GOLD | {"electricity_kwh": 182.4})
+    invented = to_json(GOLD | {"water_m3": 50})
+    outputs = [right, wrong_unit, invented, "not json"]
+    m = score(outputs, [GOLD] * 4)
+    assert m["json_valid"] == 0.75 and m["exact_match"] == 0.25
+    assert m["field_accuracy"] == (11 + 10 + 10 + 0) / 44
+    assert m["invented"] == 1 / 36  # 9 null fields x 4 examples
+    assert m["missed"] == 3 / 8  # wrong unit, and both fields of the broken output
+    assert m["per_field"]["electricity_kwh"] == 0.5
+
+
+class Oracle:
+    """Answers from a lookup table: a perfect model, to test the plumbing."""
+
+    name = "oracle"
+
+    def __init__(self, rows):
+        self.answers = {r["text"]: to_json(r["answer"]) for r in rows}
+
+    def predict(self, text):
+        return self.answers.get(text, "{}")
+
+
+def test_run_compare_and_gate(tmp_path, monkeypatch):
+    data = tmp_path / "data"
+    build(n_train=50, n_valid=10, n_test=30, out=data)
+    monkeypatch.setattr(evaluate, "SETS", {"synthetic": data / "eval_synthetic.jsonl", "handwritten": data / "eval_handwritten.jsonl"})
+    rows = [json.loads(line) for name in ("eval_synthetic.jsonl", "eval_handwritten.jsonl") for line in (data / name).read_text().splitlines()]
+    reports = tmp_path / "reports"
+
+    result = evaluate.run(Oracle(rows), "oracle", ["synthetic", "handwritten"], reports=reports)
+    assert result["sets"]["handwritten"]["exact_match"] == 1.0 and result["sets"]["synthetic"]["n"] == 30
+    assert (reports / "predictions_oracle_handwritten.jsonl").exists()
+    assert "| oracle | oracle | handwritten (24) | 100% | 100.0% | 100% |" in evaluate.compare(reports)
+    assert evaluate.gate(reports / "eval_oracle.json") == []
+
+    class Lazy(Oracle):
+        def predict(self, text):
+            return to_json({})
+
+    evaluate.run(Lazy(rows), "lazy", ["synthetic"], reports=reports)
+    failures = evaluate.gate(reports / "eval_lazy.json")
+    assert any("field_accuracy" in f for f in failures) and any("handwritten: not evaluated" in f for f in failures)

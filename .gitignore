@@ -1,0 +1,23 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# generated data and model files (rebuild with `make data` and `make train`)
+data/processed/
+adapters/
+fused/
+reports/predictions_*.jsonl
+
+# os / editors
+.DS_Store
+.vscode/
+.idea/

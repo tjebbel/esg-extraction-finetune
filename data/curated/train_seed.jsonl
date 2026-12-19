@@ -1,0 +1,12 @@
+{"text": "Quick update for our 2025 sustainability file: the warehouse used 310,000 kWh of electricity and 14,900 m3 of gas. Fuel for the forklifts: 1,150 litres of diesel.", "answer": {"reporting_year": 2025, "electricity_kwh": 310000, "natural_gas_m3": 14900, "diesel_litres": 1150}}
+{"text": "Over 2025 hebben we 52.700 kWh stroom verbruikt en 6.140 m³ gas. We zijn met 11 mensen.", "answer": {"reporting_year": 2025, "electricity_kwh": 52700, "natural_gas_m3": 6140, "employees_headcount": 11}}
+{"text": "Electricity in 2024: 1.75 million kWh, of which 0.5 million kWh from our solar park. Previous year: 1.9 million kWh.", "answer": {"reporting_year": 2024, "electricity_kwh": 1750000, "renewable_electricity_kwh": 500000}}
+{"text": "Afvalcijfers 2025: 22.600 kg restafval en 1.400 kg gevaarlijk afval. Waterverbruik 2.880 m³.", "answer": {"reporting_year": 2025, "waste_tonnes": 24, "water_m3": 2880}}
+{"text": "We are a team of 48 (41.5 FTE). In 2025 our offices took 2,200 GJ from the district heating network.", "answer": {"reporting_year": 2025, "district_heat_gj": 2200, "employees_headcount": 48, "employees_fte": 41.5}}
+{"text": "Brandstof 2025: diesel 64.300 liter, benzine 5.900 liter. Kosten € 131.874,20 inclusief btw.", "answer": {"reporting_year": 2025, "diesel_litres": 64300, "petrol_litres": 5900}}
+{"text": "Our energy supplier's annual statement for 2025 lists 726.4 MWh of electricity. The VAT on that invoice was EUR 32,118.", "answer": {"reporting_year": 2025, "electricity_kwh": 726400}}
+{"text": "Kalenderjaar 2024: stroom 1.106 MWh (waarvan 412 MWh groen), gas 88.950 m³, water 12.400 m³, 97 medewerkers.", "answer": {"reporting_year": 2024, "electricity_kwh": 1106000, "renewable_electricity_kwh": 412000, "natural_gas_m3": 88950, "employees_headcount": 97, "water_m3": 12400}}
+{"text": "Thanks for the call on 3 March. As discussed, we will send our figures next week.", "answer": {}}
+{"text": "In 2025 produceerden we 3,7 ton afval en gebruikten we 640.000 liter water.", "answer": {"reporting_year": 2025, "waste_tonnes": 3.7, "water_m3": 640}}
+{"text": "Year: 2025\nGas (m3): 31,400\nElectricity (kWh): 402,800\nStaff (FTE): 36.2", "answer": {"reporting_year": 2025, "electricity_kwh": 402800, "natural_gas_m3": 31400, "employees_fte": 36.2}}
+{"text": "Boekjaar 2025 - 128 werknemers, 112,4 fte. De bussen reden op 27.650 liter diesel; in 2024 was dat 29.100 liter.", "answer": {"reporting_year": 2025, "diesel_litres": 27650, "employees_headcount": 128, "employees_fte": 112.4}}

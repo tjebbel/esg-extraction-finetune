@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "esg-extraction-finetune"
+version = "0.1.0"
+description = "Fine-tune a small open LLM (LoRA, MLX) to extract EU Voluntary Standard (VSME) datapoints from English and Dutch SME texts, with evaluation and a release gate."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "Tjebbe Lodeizen" }]
+dependencies = [
+    "pyyaml>=6.0",
+    "python-dotenv>=1.0",
+    "huggingface_hub>=0.24",
+    "mlx-lm>=0.30; sys_platform == 'darwin' and platform_machine == 'arm64'",
+]
+
+[project.optional-dependencies]
+api = ["anthropic>=2.0", "openai>=2.0"]
+dev = ["pytest>=8"]
+
+[tool.setuptools.packages.find]
+include = ["extract*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
