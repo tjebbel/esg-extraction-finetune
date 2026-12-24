@@ -12,7 +12,9 @@
 >  "employees_fte": 69.8, "waste_tonnes": 51.3, "water_m3": 6870}
 > ```
 
-This looks simple until you count what can go wrong: Dutch `1.024` means one thousand and twenty-four, MWh must become kWh and kg must become tonnes, the energy bill and last year's figures are traps, and the answer has to be valid JSON every time. Small models find this hard from a prompt alone; this project measures how much LoRA fine-tuning changes that.
+This looks simple until you count what can go wrong: Dutch `1.024` means one thousand and twenty-four, MWh must become kWh and kg must become tonnes, the energy bill and last year's figures are traps, and the answer has to be valid JSON every time.
+
+The question this project answers is a business one: **is fine-tuning a small model worth it here, compared with an afternoon of regular expressions or a prompt to a bigger model?** So every model is compared with a rule-based baseline that is already measured, and the release gate requires beating it.
 
 ## Pipeline
 
@@ -33,9 +35,10 @@ flowchart TD
 |---|---|---|
 | Training data | [`extract/generate.py`](extract/generate.py), [`data/curated/`](data/curated) | Draws true values first, then writes them as an email, a note, a paragraph or a table, in English or Dutch, with varied units, number formats and distractors. Plus 12 hand-written training examples |
 | Data preparation | [`extract/prepare.py`](extract/prepare.py) | Validates every example (all keys, year present in the text, FTE not above headcount...), removes duplicates within and across splits, converts to chat format |
-| Base model, method, compute | [`configs/lora.yaml`](configs/lora.yaml) | LoRA rank 16 on the top 16 of 24 blocks of Qwen2.5-0.5B-Instruct, loss on the answer only, trained with `mlx-lm` on the Mac's GPU |
-| Evaluate | [`extract/evaluate.py`](extract/evaluate.py), [`extract/metrics.py`](extract/metrics.py) | Valid JSON, field accuracy, exact match, invented and missed values, per field; the base model with the same prompt as the baseline |
-| Gate and deploy | [`configs/gate.yaml`](configs/gate.yaml), [`extract/publish.py`](extract/publish.py) | A release only passes minimum scores; then the adapter is fused into the model and uploaded with a model card |
+| Base model, method, compute | [`configs/lora.yaml`](configs/lora.yaml), [`extract/sweep.py`](extract/sweep.py) | LoRA rank 16 on every weight matrix (attention and MLP) in all 24 blocks of Qwen2.5-0.5B-Instruct, loss on the answer only, trained with `mlx-lm` on the Mac's GPU; the learning rate is picked by a short sweep on validation loss |
+| Baselines | [`extract/baseline.py`](extract/baseline.py), [`extract/evaluate.py`](extract/evaluate.py) | Regular expressions with keyword proximity (no model); the base model with the same prompt; any hosted or local model through `--api` |
+| Evaluate | [`extract/evaluate.py`](extract/evaluate.py), [`extract/metrics.py`](extract/metrics.py) | Valid JSON, field accuracy, exact match, invented and missed values, per field, and an error report per run (missed, invented, wrong value, off by a factor 1,000) |
+| Gate and deploy | [`configs/gate.yaml`](configs/gate.yaml), [`extract/publish.py`](extract/publish.py) | A release must clear minimum scores and beat the rules baseline on the hand-written set; then the adapter is fused into the model and uploaded with a model card |
 
 ### Two test sets, to keep the scores honest
 
@@ -47,6 +50,8 @@ flowchart TD
 * **Values first, text second.** The generator samples the answer and then writes the text, so every label is right by construction. `prepare.py` still checks each example, because generators have bugs too.
 * **The prompt is identical for every model.** Training, evaluation and inference import the same system prompt, so the base model gets a fair chance and the gain is the fine-tuning.
 * **Answer-only loss.** `mask_prompt: true` trains on the JSON, not on repeating the instructions.
+* **LoRA settings from the research, the learning rate from data.** Thinking Machines' "LoRA Without Regret" found that LoRA matches full fine-tuning when it is applied to all weight matrices, MLP layers included, with a learning rate about ten times higher and modest batch sizes. The config follows that; `python -m extract.sweep` then compares four learning rates on validation loss instead of trusting a default.
+* **A baseline that is hard to beat.** The rules handle both number formats, unit conversions, waste totals and other-year sentences. They were written while looking at synthetic examples only; the hand-written set was never used to tune them.
 * **Local and free.** MLX trains a 0.5B model on a Mac in minutes; the same data works with TRL and PEFT on an NVIDIA GPU.
 
 ## Run it
@@ -59,12 +64,12 @@ cd esg-extraction-finetune
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
 
-make data        # build and check the datasets (seconds)
-make smoke       # a 20-step training run to check the setup
-make all         # data, base-model evaluation, training, evaluation, gate
+python -m extract.pipeline data rules   # build the datasets and score the rules baseline (any OS)
+python -m extract.sweep                  # optional: pick the learning rate (about 4 x 300 steps)
+python -m extract.pipeline               # everything: data, baselines, training, evaluation, gate
 ```
 
-`make all` downloads the base model (about 1 GB) once, evaluates it, fine-tunes it (600 steps) and evaluates the adapter. Results land in `reports/`: a JSON file per run, every prediction for error analysis, and `reports/results.md` with the comparison table.
+The pipeline downloads the base model (about 1 GB) once, evaluates it, fine-tunes it (1,200 steps) and evaluates the adapter; steps that need MLX are skipped with a message on other machines. Results land in `reports/`: a JSON file per run, every prediction, an error report per run, and `reports/results.md` with the comparison table. The `Makefile` has the same steps (`make all`).
 
 Try the model:
 
@@ -72,11 +77,12 @@ Try the model:
 python -m extract.infer "In 2025 verbruikten we 412,5 MWh stroom en 18.420 m3 gas, met 32 medewerkers."
 ```
 
-Compare with a large hosted model on the same prompt (optional, needs an API key in `.env`):
+Compare with stronger prompted models on the same prompt. In a 2026 study at Atos, a well-prompted frontier model scored 30.5 of 34 against 30.8 for the best fine-tuned small model, so this comparison is the one that decides whether fine-tuning pays off:
 
 ```bash
-pip install -e ".[api]"
-python -m extract.evaluate --api anthropic --name claude && python -m extract.evaluate --compare
+ollama pull qwen2.5:7b && python -m extract.evaluate --api ollama --name qwen7b-prompted   # free, local
+pip install -e ".[api]" && python -m extract.evaluate --api anthropic --name claude          # API key in .env
+python -m extract.evaluate --compare
 ```
 
 Publish to the Hugging Face Hub once the gate passes:
@@ -88,7 +94,16 @@ python -m extract.publish --repo <your-username>/esg-extractor-qwen2.5-0.5b
 
 ## Results
 
-The first training run is still to be done: `make all` writes the comparison of the base model and the fine-tuned model on both test sets to `reports/results.md`.
+Measured so far, on both test sets ([`reports/results.md`](reports/results.md)):
+
+| Run | Test set | Valid JSON | Field accuracy | Exact match | Missed | Time per example |
+|---|---|---|---|---|---|---|
+| Rules (regex, no model) | synthetic (300) | 100% | 96.0% | 68% | 9.8% | < 1 ms |
+| Rules (regex, no model) | hand-written (24) | 100% | 91.3% | 50% | 23.7% | < 1 ms |
+
+Rules get most single fields right but half of the hand-written texts wrong somewhere: they mostly miss values written in ways they did not anticipate, such as FTE counts, renewable shares described in words, and headcounts without a keyword nearby ([`reports/errors_rules.md`](reports/errors_rules.md)). That sets the bar: on the hand-written set the fine-tune has to reach at least 60% exact match and 93.3% field accuracy to pass the gate. CI rebuilds the data and checks that these baseline numbers reproduce.
+
+The base-model and fine-tuned rows follow from `python -m extract.pipeline` on Apple silicon, and the prompted-model rows from `--api`.
 
 ## The data
 
@@ -107,13 +122,19 @@ Eleven fields: reporting year, electricity and renewable electricity (kWh), natu
 pytest
 ```
 
-The tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, and the evaluate, compare and gate steps with a stand-in model. They run on Linux too; only training and inference need Apple silicon.
+29 tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, the rules baseline, the error report, the sweep helpers, the research-based LoRA settings, the pipeline runner, and the evaluate, compare and gate steps with a stand-in model. They run on Linux too; only training and inference need Apple silicon.
 
 ## Limits
 
 * Synthetic text is cleaner than real email. The hand-written set is the better guide to real use, and it is small.
 * Eleven fields, the most common units, English and Dutch.
 * A fine-tuned 0.5B model still makes mistakes: extracted values should be checked before they go into a report. The [VSME Report Copilot](https://github.com/tjebbel/vsme-report-copilot) is where they would be checked.
+
+## Sources
+
+* [Thinking Machines: LoRA Without Regret](https://thinkingmachines.ai/blog/lora/) and the [Hugging Face TRL reproduction](https://huggingface.co/docs/trl/main/en/lora_without_regret)
+* [How Small Can You Go? LoRA Fine-Tuning 270M-8B Models for Merchant Information Extraction (Mastercard, 2026)](https://arxiv.org/abs/2606.08051)
+* [Red Hat: How Atos approached structured outputs with fine-tuned small models (2026)](https://developers.redhat.com/articles/2026/10/27/smaller-model-sharper-insights-how-atos-approached-structured-outputs)
 
 ## License
 
