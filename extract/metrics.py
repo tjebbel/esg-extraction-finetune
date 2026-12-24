@@ -16,7 +16,7 @@ def score(outputs: list[str], answers: list[dict]) -> dict:
     assert len(outputs) == len(answers)
     valid = exact = right = invented = should_be_null = missed = has_value = 0
     per_field = {key: 0 for key in KEYS}
-    for output, answer in zip(outputs, answers):
+    for output, answer in zip(outputs, answers, strict=True):
         parsed = parse_output(output)
         ok = has_schema(parsed)
         valid += ok

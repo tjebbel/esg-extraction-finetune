@@ -1,19 +1,22 @@
 # mlx-lm LoRA fine-tuning: mlx_lm.lora --config configs/lora.yaml
+# Settings follow "LoRA Without Regret" (Thinking Machines, 2025): adapters on every weight matrix,
+# MLP included, not only attention; a learning rate well above full fine-tuning; small batches.
 model: Qwen/Qwen2.5-0.5B-Instruct
 train: true
 data: data/processed
 fine_tune_type: lora
 seed: 42
 
-num_layers: 16            # LoRA on the top 16 of 24 transformer blocks
+num_layers: -1            # all 24 transformer blocks
 lora_parameters:
+  keys: [self_attn.q_proj, self_attn.k_proj, self_attn.v_proj, self_attn.o_proj, mlp.gate_proj, mlp.up_proj, mlp.down_proj]
   rank: 16
-  scale: 20.0
-  dropout: 0.05
+  scale: 20.0             # mlx-lm multiplies the adapter output by `scale` (not alpha / rank)
+  dropout: 0.0
 
-batch_size: 8
-iters: 600                # about 2 epochs of 2,400+ examples
-learning_rate: 5.0e-5
+batch_size: 4             # LoRA tolerates large batches worse than full fine-tuning
+iters: 1200               # about 2 epochs of 2,400+ examples
+learning_rate: 2.0e-5     # starting point; `python -m extract.sweep` picks it on validation loss
 mask_prompt: true         # learn the answer only, not the prompt
 max_seq_length: 1024
 

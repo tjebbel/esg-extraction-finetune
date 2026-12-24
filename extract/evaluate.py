@@ -82,7 +82,7 @@ def run(predictor: Predictor, name: str, sets: list[str], limit: int | None = No
         metrics["seconds_per_example"] = round(seconds / max(len(rows), 1), 3)
         result["sets"][set_name] = metrics
         with open(reports / f"predictions_{name}_{set_name}.jsonl", "w") as fh:
-            for row, output in zip(rows, outputs):
+            for row, output in zip(rows, outputs, strict=True):
                 fh.write(json.dumps({"text": row["text"], "answer": row["answer"], "output": output}, ensure_ascii=False) + "\n")
     (reports / f"eval_{name}.json").write_text(json.dumps(result, indent=2))
     return result
@@ -103,6 +103,47 @@ def compare(reports: Path = REPORTS) -> str:
     return table
 
 
+def error_analysis(name: str, reports: Path = REPORTS, examples: int = 2) -> str:
+    """Where a run goes wrong, per field: missed, invented, wrong value, or off by a factor 1,000 (a unit slip)."""
+    from collections import Counter, defaultdict
+
+    from .schema import KEYS, has_schema, parse_output, values_equal
+
+    counts: dict[str, Counter] = defaultdict(Counter)
+    samples: dict[tuple[str, str], list[str]] = defaultdict(list)
+    for path in sorted(reports.glob(f"predictions_{name}_*.jsonl")):
+        for line in path.read_text().splitlines():
+            row = json.loads(line)
+            parsed = parse_output(row["output"])
+            if not has_schema(parsed):
+                counts["(output)"]["invalid JSON"] += 1
+                continue
+            for key in KEYS:
+                gold, got = row["answer"].get(key), parsed.get(key)
+                if values_equal(got, gold):
+                    continue
+                if got is None:
+                    kind = "missed"
+                elif gold is None:
+                    kind = "invented"
+                elif gold and abs(float(got) / float(gold) - 1) > 0.5 and any(abs(float(got) / float(gold) - f) < 0.01 for f in (1000, 0.001)):
+                    kind = "unit (x1000)"
+                else:
+                    kind = "wrong value"
+                counts[key][kind] += 1
+                if len(samples[(key, kind)]) < examples:
+                    samples[(key, kind)].append(f"{row['text'][:160]!r} -> {got} (expected {gold})")
+    lines = [f"# Errors of run {name!r}", "", "| Field | Missed | Invented | Wrong value | Unit (x1000) |", "|---|---|---|---|---|"]
+    for key, c in sorted(counts.items(), key=lambda kv: -sum(kv[1].values())):
+        lines.append(f"| {key} | {c['missed']} | {c['invented']} | {c['wrong value']} | {c['unit (x1000)']} |" if key != "(output)" else f"| invalid JSON | {c['invalid JSON']} | | | |")
+    lines += ["", "## Examples", ""]
+    for (key, kind), texts in samples.items():
+        lines += [f"**{key}, {kind}**", *[f"- {t}" for t in texts], ""]
+    report = "\n".join(lines)
+    (reports / f"errors_{name}.md").write_text(report + "\n")
+    return report
+
+
 def gate(result_path: Path, config_path: Path = GATE_CONFIG) -> list[str]:
     """Return the thresholds a run fails; empty means it may be released."""
     import yaml
@@ -110,6 +151,21 @@ def gate(result_path: Path, config_path: Path = GATE_CONFIG) -> list[str]:
     thresholds = yaml.safe_load(config_path.read_text())
     result = json.loads(result_path.read_text())
     failures = []
+    baseline = thresholds.pop("beat_baseline", None)
+    if baseline:
+        baseline_path = result_path.parent / f"eval_{baseline['run']}.json"
+        if not baseline_path.exists():
+            failures.append(f"baseline {baseline['run']!r} not evaluated: run python -m extract.evaluate --rules")
+        else:
+            reference = json.loads(baseline_path.read_text())
+            for set_name, margins in baseline.items():
+                if set_name == "run":
+                    continue
+                for metric, margin in margins.items():
+                    ours, theirs = result["sets"].get(set_name, {}).get(metric), reference["sets"].get(set_name, {}).get(metric)
+                    if ours is None or theirs is None or ours < theirs + margin:
+                        got = "nothing" if ours is None else f"{ours:.3f}"
+                        failures.append(f"{set_name} {metric} must beat the {baseline['run']} baseline ({theirs:.3f}) by {margin}, got {got}")
     for set_name, minimums in thresholds.items():
         metrics = result["sets"].get(set_name)
         if metrics is None:
@@ -132,7 +188,13 @@ def main() -> int:
     parser.add_argument("--limit", type=int, help="Only the first N examples per set")
     parser.add_argument("--compare", action="store_true", help="Write reports/results.md")
     parser.add_argument("--gate", type=Path, help="Check a result file against configs/gate.yaml")
+    parser.add_argument("--rules", action="store_true", help="Evaluate the rule-based baseline (no model)")
+    parser.add_argument("--errors", metavar="RUN", help="Write reports/errors_RUN.md from that run's predictions")
     args = parser.parse_args()
+
+    if args.errors:
+        print(error_analysis(args.errors))
+        return 0
 
     if args.gate:
         failures = gate(args.gate)
@@ -145,16 +207,20 @@ def main() -> int:
     if args.compare:
         print(compare())
         return 0
-    if args.api:
+    if args.rules:
+        from .baseline import RulePredictor
+
+        predictor: Predictor = RulePredictor()
+    elif args.api:
         from dotenv import load_dotenv
 
         load_dotenv()
-        predictor: Predictor = APIPredictor(args.api, args.api_model)
+        predictor = APIPredictor(args.api, args.api_model)
     elif args.model:
         predictor = MLXPredictor(args.model, args.adapter)
     else:
-        parser.error("give --model, --api, --compare or --gate")
-    name = args.name or ("finetuned" if args.adapter else "base")
+        parser.error("give --rules, --model, --api, --compare, --errors or --gate")
+    name = args.name or ("rules" if args.rules else "finetuned" if args.adapter else "base")
     result = run(predictor, name, args.sets.split(","), args.limit)
     for set_name, m in result["sets"].items():
         print(f"{name} on {set_name} ({m['n']}): valid JSON {m['json_valid']:.0%}, field accuracy {m['field_accuracy']:.1%}, exact match {m['exact_match']:.0%}")

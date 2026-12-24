@@ -33,7 +33,7 @@ def test_test_split_only_uses_held_out_phrasings():
                 fixed = held_out.split("{q}")[0].strip()
                 if len(fixed) > 12:  # long enough to be unique to the phrasing
                     assert fixed not in train_text, (key, lang, held_out)
-    for lang, intros in YEAR_INTROS.items():
+    for intros in YEAR_INTROS.values():
         for held_out in intros[-HELD_OUT:]:
             assert held_out.split("{y}")[0].strip() not in train_text
 

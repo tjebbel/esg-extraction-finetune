@@ -1,6 +1,7 @@
 import json
 
 from extract import evaluate
+from extract.baseline import RulePredictor
 from extract.metrics import score
 from extract.prepare import build
 from extract.schema import KEYS, to_json
@@ -40,11 +41,14 @@ def test_run_compare_and_gate(tmp_path, monkeypatch):
     rows = [json.loads(line) for name in ("eval_synthetic.jsonl", "eval_handwritten.jsonl") for line in (data / name).read_text().splitlines()]
     reports = tmp_path / "reports"
 
+    assert any("baseline 'rules' not evaluated" in f for f in evaluate.gate(_empty_run(reports)))
+    evaluate.run(RulePredictor(), "rules", ["synthetic", "handwritten"], reports=reports)
     result = evaluate.run(Oracle(rows), "oracle", ["synthetic", "handwritten"], reports=reports)
     assert result["sets"]["handwritten"]["exact_match"] == 1.0 and result["sets"]["synthetic"]["n"] == 30
     assert (reports / "predictions_oracle_handwritten.jsonl").exists()
     assert "| oracle | oracle | handwritten (24) | 100% | 100.0% | 100% |" in evaluate.compare(reports)
-    assert evaluate.gate(reports / "eval_oracle.json") == []
+    assert evaluate.gate(reports / "eval_oracle.json") == []  # beats the absolute bar and the rules baseline
+    assert any("must beat the rules baseline" in f for f in evaluate.gate(reports / "eval_rules.json"))
 
     class Lazy(Oracle):
         def predict(self, text):
@@ -53,3 +57,10 @@ def test_run_compare_and_gate(tmp_path, monkeypatch):
     evaluate.run(Lazy(rows), "lazy", ["synthetic"], reports=reports)
     failures = evaluate.gate(reports / "eval_lazy.json")
     assert any("field_accuracy" in f for f in failures) and any("handwritten: not evaluated" in f for f in failures)
+
+
+def _empty_run(reports):
+    reports.mkdir(parents=True, exist_ok=True)
+    path = reports / "eval_empty.json"
+    path.write_text(json.dumps({"name": "empty", "model": "none", "sets": {}}))
+    return path

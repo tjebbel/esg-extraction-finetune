@@ -1,8 +1,18 @@
 # Minimum scores before a model may be published (python -m extract.evaluate --gate ...).
+# The rule-based baseline already reaches about 96% field accuracy on the synthetic set and 91% on the
+# handwritten one, so the bar sits above it: a fine-tune that cannot beat regular expressions is not
+# worth shipping.
 synthetic:
   json_valid: 0.98
-  field_accuracy: 0.95
-  exact_match: 0.75
+  field_accuracy: 0.97
+  exact_match: 0.80
 handwritten:
   json_valid: 0.95
-  field_accuracy: 0.90
+  field_accuracy: 0.93
+
+# The fine-tune must also beat the rule-based baseline (reports/eval_rules.json) by these margins.
+beat_baseline:
+  run: rules
+  handwritten:
+    exact_match: 0.10
+    field_accuracy: 0.02
