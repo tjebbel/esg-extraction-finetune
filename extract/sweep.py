@@ -20,12 +20,13 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs" / "lora.yaml"
 REPORTS = ROOT / "reports"
-_VAL = re.compile(r"Iter (\d+): Val loss ([0-9.]+)")
+# mlx-lm up to 0.2x prints "Iter 300: Val loss 1.234, ..."; newer versions print "   300    val 1.234    2.10s".
+_VAL = re.compile(r"(?:Iter (\d+): Val loss ([0-9.]+))|(?:^\s*(\d+)\s+val\s+([0-9.]+))", re.MULTILINE)
 
 
 def val_losses(log: str) -> list[tuple[int, float]]:
     """(step, validation loss) pairs from mlx_lm.lora output."""
-    return [(int(step), float(loss)) for step, loss in _VAL.findall(log)]
+    return [(int(a or c), float(b or d)) for a, b, c, d in _VAL.findall(log)]
 
 
 def sweep_config(base: dict, rate: float, iters: int, folder: Path) -> dict:
@@ -50,6 +51,7 @@ def run(rates: list[float], iters: int, base_config: Path = CONFIG) -> list[tupl
         config_path.write_text(yaml.safe_dump(sweep_config(base, rate, iters, folder), sort_keys=False))
         print(f"learning rate {rate:g}: training {iters} steps", file=sys.stderr)
         proc = subprocess.run([sys.executable, "-m", "mlx_lm", "lora", "--config", str(config_path)], capture_output=True, text=True, cwd=ROOT)
+        (folder / f"lr_{rate:g}.log").write_text(proc.stdout + proc.stderr)  # keep the full training log
         losses = val_losses(proc.stdout + proc.stderr)
         results.append((rate, losses[-1][1] if losses else None))
         if proc.returncode != 0:

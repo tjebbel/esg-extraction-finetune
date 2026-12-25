@@ -102,3 +102,12 @@ def test_sweep_stops_with_a_clear_message_when_the_data_is_missing(tmp_path, mon
     monkeypatch.setattr("sys.argv", ["sweep"])
     assert sweep.main() == 2
     assert "extract.pipeline data rules" in capsys.readouterr().err
+
+
+def test_sweep_reads_validation_loss_from_old_and_new_mlx_lm_output():
+    from extract.sweep import val_losses
+
+    old = "Iter 100: Val loss 1.512, Val took 3.1s\nIter 300: Val loss 0.402, Val took 3.0s\n"
+    new = "   100    1.498 ▼    512 tok/s\n   100    val 1.512    3.10s\n   300    val 0.402    3.02s\n  save  0000300_adapters.safetensors\n"
+    assert val_losses(old) == [(100, 1.512), (300, 0.402)]
+    assert val_losses(new) == [(100, 1.512), (300, 0.402)]
