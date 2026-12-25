@@ -72,6 +72,10 @@ def main() -> int:
     parser.add_argument("--rates", type=float, nargs="+", default=[1e-5, 2e-5, 5e-5, 1e-4])
     parser.add_argument("--iters", type=int, default=300)
     args = parser.parse_args()
+    data = ROOT / str(yaml.safe_load(CONFIG.read_text()).get("data", "data/processed"))
+    if not (data / "train.jsonl").exists():
+        print(f"No training data in {data}. Run `python -m extract.pipeline data rules` first.", file=sys.stderr)
+        return 2
     results = run(args.rates, args.iters)
     text = report(results, args.iters)
     REPORTS.mkdir(exist_ok=True)

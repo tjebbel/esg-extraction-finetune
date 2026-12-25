@@ -90,3 +90,15 @@ def test_pipeline_lists_steps_and_skips_mlx_off_apple_silicon(monkeypatch, capsy
     monkeypatch.setattr("sys.argv", ["pipeline", "train"])
     assert pipeline.main() == 0
     assert "skip train" in capsys.readouterr().err
+
+
+def test_sweep_stops_with_a_clear_message_when_the_data_is_missing(tmp_path, monkeypatch, capsys):
+    from extract import sweep
+
+    config = tmp_path / "lora.yaml"
+    config.write_text("data: data/processed\n")
+    monkeypatch.setattr(sweep, "ROOT", tmp_path)
+    monkeypatch.setattr(sweep, "CONFIG", config)
+    monkeypatch.setattr("sys.argv", ["sweep"])
+    assert sweep.main() == 2
+    assert "extract.pipeline data rules" in capsys.readouterr().err
