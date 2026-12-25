@@ -4,6 +4,8 @@
 
 ![tests](https://github.com/tjebbel/esg-extraction-finetune/actions/workflows/ci.yml/badge.svg)
 
+**[See what the rules, the base model and the fine-tuned model returned for the 24 hand-written test emails](https://huggingface.co/spaces/Tjebbe/esg-extraction-finetune)** (recordings from the evaluation run; the page does not run a model).
+
 > *"Hoi! Kort: 2025 → stroom 1.024 MWh, waarvan zon 310 MWh. Gas 77.400 m³. Benzine 2.050 l, diesel 14.320 l. 76 collega's, 69,8 fte. Afval 51.300 kg, water 6.870 m³. De energierekening was € 312.450."*
 >
 > ```json
