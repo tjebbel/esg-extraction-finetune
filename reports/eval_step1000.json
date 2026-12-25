@@ -1,0 +1,50 @@
+{
+  "name": "step1000",
+  "model": "Qwen/Qwen2.5-0.5B-Instruct + step1000",
+  "sets": {
+    "synthetic": {
+      "n": 300,
+      "json_valid": 0.9966666666666667,
+      "field_accuracy": 0.9745454545454545,
+      "exact_match": 0.78,
+      "invented": 0.0004997501249375312,
+      "missed": 0.05850654349499615,
+      "per_field": {
+        "reporting_year": 0.9966666666666667,
+        "electricity_kwh": 0.9966666666666667,
+        "renewable_electricity_kwh": 0.9766666666666667,
+        "natural_gas_m3": 0.95,
+        "diesel_litres": 0.9866666666666667,
+        "petrol_litres": 0.9433333333333334,
+        "district_heat_gj": 0.9966666666666667,
+        "employees_headcount": 0.99,
+        "employees_fte": 0.94,
+        "waste_tonnes": 0.9466666666666667,
+        "water_m3": 0.9966666666666667
+      },
+      "seconds_per_example": 2.601
+    },
+    "handwritten": {
+      "n": 24,
+      "json_valid": 1.0,
+      "field_accuracy": 0.9810606060606061,
+      "exact_match": 0.8333333333333334,
+      "invented": 0.0,
+      "missed": 0.053763440860215055,
+      "per_field": {
+        "reporting_year": 1.0,
+        "electricity_kwh": 1.0,
+        "renewable_electricity_kwh": 1.0,
+        "natural_gas_m3": 0.9583333333333334,
+        "diesel_litres": 1.0,
+        "petrol_litres": 1.0,
+        "district_heat_gj": 1.0,
+        "employees_headcount": 1.0,
+        "employees_fte": 0.9583333333333334,
+        "waste_tonnes": 0.9166666666666666,
+        "water_m3": 0.9583333333333334
+      },
+      "seconds_per_example": 2.787
+    }
+  }
+}

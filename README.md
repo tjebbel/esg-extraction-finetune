@@ -115,7 +115,18 @@ What the numbers say:
 * **The release gate failed, and the adapter is not published.** The gate asks for 80% exact match on the synthetic set; this run reached 77%. Every other threshold passed, including beating the rules by the required margin. I left the threshold where it was.
 * **Where it still goes wrong:** waste totals (90% on synthetic) and district heat (93%), and a few fuel values assigned to the wrong fuel or with a digit doubled ([`reports/errors_finetuned.md`](reports/errors_finetuned.md)). It invents a value in 1.0% of the fields that should stay empty, against 0.2% for the rules.
 
-Training took a little over an hour (about 3.3 seconds per step, 8.8 million trainable parameters, 1.8% of the model). Validation loss fell from 0.468 to 0.063 in the first 100 steps and to 0.001 by step 900, then rose to 0.005 at step 1,200. The evaluated adapter is the last one, not the one with the lowest validation loss; evaluating the step-1,000 checkpoint is the first thing to try before changing data or model size.
+Training took a little over an hour (about 3.3 seconds per step, 8.8 million trainable parameters, 1.8% of the model). Validation loss fell from 0.468 to 0.063 in the first 100 steps and to 0.001 by step 900, then rose to 0.005 at step 1,200. The table above is the last adapter, not the one with the lowest validation loss.
+
+So I evaluated one more checkpoint, step 1,000, chosen on validation loss and not on test results ([`reports/eval_step1000.json`](reports/eval_step1000.json)):
+
+| Adapter | Test set | Field accuracy | Exact match | Invented | Missed |
+|---|---|---|---|---|---|
+| Step 1,200 (last) | synthetic (300) | 97.1% | 77% | 1.0% | 5.3% |
+| Step 1,000 | synthetic (300) | 97.5% | 78% | 0.0% | 5.9% |
+| Step 1,200 (last) | hand-written (24) | 98.1% | 79% | 0.6% | 4.3% |
+| Step 1,000 | hand-written (24) | 98.1% | 83% | 0.0% | 5.4% |
+
+Slightly better, and the gate still fails: 78% exact match on the synthetic set against the 80% required. The differences between the two checkpoints are a handful of texts and within noise. I stopped there: trying checkpoints until one passes would be tuning on the test set. Closing the gap needs better data for the weak fields (waste totals, district heat) or a larger model.
 
 The learning rate is the config's starting value, 2e-5. A four-rate sweep did run, but the sweep script could not read the validation losses from this version of mlx-lm, so its result was lost; the script is fixed and the sweep has not been repeated yet.
 
