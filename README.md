@@ -35,7 +35,7 @@ flowchart TD
 |---|---|---|
 | Training data | [`extract/generate.py`](extract/generate.py), [`data/curated/`](data/curated) | Draws true values first, then writes them as an email, a note, a paragraph or a table, in English or Dutch, with varied units, number formats and distractors. Plus 12 hand-written training examples |
 | Data preparation | [`extract/prepare.py`](extract/prepare.py) | Validates every example (all keys, year present in the text, FTE not above headcount...), removes duplicates within and across splits, converts to chat format |
-| Base model, method, compute | [`configs/lora.yaml`](configs/lora.yaml), [`extract/sweep.py`](extract/sweep.py) | LoRA rank 16 on every weight matrix (attention and MLP) in all 24 blocks of Qwen2.5-0.5B-Instruct, loss on the answer only, trained with `mlx-lm` on the Mac's GPU; the learning rate is picked by a short sweep on validation loss |
+| Base model, method, compute | [`configs/lora.yaml`](configs/lora.yaml), [`extract/sweep.py`](extract/sweep.py) | LoRA rank 16 on every weight matrix (attention and MLP) in all 24 blocks of Qwen2.5-0.5B-Instruct, loss on the answer only, trained with `mlx-lm` on the Mac's GPU; a short sweep compares learning rates on validation loss |
 | Baselines | [`extract/baseline.py`](extract/baseline.py), [`extract/evaluate.py`](extract/evaluate.py) | Regular expressions with keyword proximity (no model); the base model with the same prompt; any hosted or local model through `--api` |
 | Evaluate | [`extract/evaluate.py`](extract/evaluate.py), [`extract/metrics.py`](extract/metrics.py) | Valid JSON, field accuracy, exact match, invented and missed values, per field, and an error report per run (missed, invented, wrong value, off by a factor 1,000) |
 | Gate and deploy | [`configs/gate.yaml`](configs/gate.yaml), [`extract/publish.py`](extract/publish.py) | A release must clear minimum scores and beat the rules baseline on the hand-written set; then the adapter is fused into the model and uploaded with a model card |
@@ -52,7 +52,7 @@ flowchart TD
 * **Answer-only loss.** `mask_prompt: true` trains on the JSON, not on repeating the instructions.
 * **LoRA settings from the research, the learning rate from data.** Thinking Machines' "LoRA Without Regret" found that LoRA matches full fine-tuning when it is applied to all weight matrices, MLP layers included, with a learning rate about ten times higher and modest batch sizes. The config follows that; `python -m extract.sweep` then compares four learning rates on validation loss instead of trusting a default.
 * **A baseline that is hard to beat.** The rules handle both number formats, unit conversions, waste totals and other-year sentences. They were written while looking at synthetic examples only; the hand-written set was never used to tune them.
-* **Local and free.** MLX trains a 0.5B model on a Mac in minutes; the same data works with TRL and PEFT on an NVIDIA GPU.
+* **Local and free.** MLX trains a 0.5B model on a Mac in about an hour; the same data works with TRL and PEFT on an NVIDIA GPU.
 
 ## Run it
 
@@ -94,16 +94,30 @@ python -m extract.publish --repo <your-username>/esg-extractor-qwen2.5-0.5b
 
 ## Results
 
-Measured so far, on both test sets ([`reports/results.md`](reports/results.md)):
+Measured on 25 December 2026 on an Apple-silicon iMac, on both test sets ([`reports/results.md`](reports/results.md)):
 
-| Run | Test set | Valid JSON | Field accuracy | Exact match | Missed | Time per example |
-|---|---|---|---|---|---|---|
-| Rules (regex, no model) | synthetic (300) | 100% | 96.0% | 68% | 9.8% | < 1 ms |
-| Rules (regex, no model) | hand-written (24) | 100% | 91.3% | 50% | 23.7% | < 1 ms |
+| Run | Test set | Valid JSON | Field accuracy | Exact match | Invented | Missed | Seconds per example |
+|---|---|---|---|---|---|---|---|
+| Rules (regex, no model) | synthetic (300) | 100% | 96.0% | 68% | 0.2% | 9.8% | < 0.001 |
+| Base model, same prompt | synthetic (300) | 96% | 74.1% | 12% | 5.8% | 49.8% | 2.4 |
+| **Fine-tuned** | synthetic (300) | 99.7% | **97.1%** | **77%** | 1.0% | 5.3% | 3.4 |
+| Rules (regex, no model) | hand-written (24) | 100% | 91.3% | 50% | 0.6% | 23.7% | < 0.001 |
+| Base model, same prompt | hand-written (24) | 100% | 76.1% | 8% | 3.5% | 61.3% | 2.3 |
+| **Fine-tuned** | hand-written (24) | 100% | **98.1%** | **79%** | 0.6% | 4.3% | 2.6 |
 
-Rules get most single fields right but half of the hand-written texts wrong somewhere: they mostly miss values written in ways they did not anticipate, such as FTE counts, renewable shares described in words, and headcounts without a keyword nearby ([`reports/errors_rules.md`](reports/errors_rules.md)). That sets the bar: on the hand-written set the fine-tune has to reach at least 60% exact match and 93.3% field accuracy to pass the gate. CI rebuilds the data and checks that these baseline numbers reproduce.
+What the numbers say:
 
-The base-model and fine-tuned rows follow from `python -m extract.pipeline` on Apple silicon, and the prompted-model rows from `--api`.
+* **Fine-tuning turned an unusable model into the best of the three.** The base model gets one text in ten fully right; after 1,200 LoRA steps it gets four in five, and it misses 4 to 5% of the values where it used to miss half.
+* **It beats the rules where it matters, on text nobody wrote rules for.** On the hand-written set exact match goes from 50% to 79% and field accuracy from 91.3% to 98.1%. With 24 texts that is 12 against 19 fully correct: a clear direction, not a precise estimate.
+* **On synthetic text the gain over rules is small.** 97.1% against 96.0% field accuracy, at about 3 seconds per text instead of under a millisecond. If the input always looked like the synthetic data, the rules would be the better choice.
+* **The release gate failed, and the adapter is not published.** The gate asks for 80% exact match on the synthetic set; this run reached 77%. Every other threshold passed, including beating the rules by the required margin. I left the threshold where it was.
+* **Where it still goes wrong:** waste totals (90% on synthetic) and district heat (93%), and a few fuel values assigned to the wrong fuel or with a digit doubled ([`reports/errors_finetuned.md`](reports/errors_finetuned.md)). It invents a value in 1.0% of the fields that should stay empty, against 0.2% for the rules.
+
+Training took a little over an hour (about 3.3 seconds per step, 8.8 million trainable parameters, 1.8% of the model). Validation loss fell from 0.468 to 0.063 in the first 100 steps and to 0.001 by step 900, then rose to 0.005 at step 1,200. The evaluated adapter is the last one, not the one with the lowest validation loss; evaluating the step-1,000 checkpoint is the first thing to try before changing data or model size.
+
+The learning rate is the config's starting value, 2e-5. A four-rate sweep did run, but the sweep script could not read the validation losses from this version of mlx-lm, so its result was lost; the script is fixed and the sweep has not been repeated yet.
+
+The rules were written while looking at synthetic examples only ([`reports/errors_rules.md`](reports/errors_rules.md) shows what they miss). CI rebuilds the data and checks that the baseline numbers reproduce. Prompted-model rows can be added with `--api`.
 
 ## The data
 
@@ -122,7 +136,7 @@ Eleven fields: reporting year, electricity and renewable electricity (kWh), natu
 pytest
 ```
 
-29 tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, the rules baseline, the error report, the sweep helpers, the research-based LoRA settings, the pipeline runner, and the evaluate, compare and gate steps with a stand-in model. They run on Linux too; only training and inference need Apple silicon.
+31 tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, the rules baseline, the error report, the sweep helpers, the research-based LoRA settings, the pipeline runner, and the evaluate, compare and gate steps with a stand-in model. They run on Linux too; only training and inference need Apple silicon.
 
 ## Trade-offs and what I would change
 
