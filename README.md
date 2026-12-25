@@ -122,7 +122,7 @@ So I evaluated one more checkpoint, step 1,000, chosen on validation loss and no
 | Adapter | Test set | Field accuracy | Exact match | Invented | Missed |
 |---|---|---|---|---|---|
 | Step 1,200 (last) | synthetic (300) | 97.1% | 77% | 1.0% | 5.3% |
-| Step 1,000 | synthetic (300) | 97.5% | 78% | 0.0% | 5.9% |
+| Step 1,000 | synthetic (300) | 97.5% | 78% | < 0.1% | 5.9% |
 | Step 1,200 (last) | hand-written (24) | 98.1% | 79% | 0.6% | 4.3% |
 | Step 1,000 | hand-written (24) | 98.1% | 83% | 0.0% | 5.4% |
 
