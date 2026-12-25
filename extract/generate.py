@@ -56,9 +56,11 @@ FACTS: dict[str, dict[str, list[str]]] = {
     },
     "district_heat_gj": {
         "en": ["District heating: {q}.", "We took {q} of heat from the district heating network.", "Heat supplied by the city network came to {q}.",
-               "District heat use was {q}.", "The heat network delivered {q}.", "Purchased heat: {q}."],
+               "District heat use was {q}.", "{q} of heat came in through the district heating connection.", "Heat from the network: {q}.",
+               "The heat supplier invoiced {q}.", "The heat network delivered {q}.", "Purchased heat: {q}."],
         "nl": ["Stadsverwarming: {q}.", "We namen {q} warmte af van het warmtenet.", "De warmtelevering kwam uit op {q}.",
-               "Het verbruik van stadswarmte was {q}.", "Het warmtenet leverde {q}.", "Ingekochte warmte: {q}."],
+               "Het verbruik van stadswarmte was {q}.", "{q} warmte via het warmtenet.", "Warmte van het net: {q}.",
+               "De warmteleverancier factureerde {q}.", "Het warmtenet leverde {q}.", "Ingekochte warmte: {q}."],
     },
     "employees_headcount": {
         "en": ["We employ {q} people.", "Headcount: {q}.", "The company has {q} employees.", "There are {q} people on the payroll.",
@@ -72,8 +74,10 @@ FACTS: dict[str, dict[str, list[str]]] = {
     },
     "waste_tonnes": {
         "en": ["We produced {q} of waste.", "Waste: {q}.", "Total waste came to {q}.", "Our waste contractor collected {q}.",
+               "{q} of commercial waste.", "Residual and recyclable waste together: {q}.", "The waste statement adds up to {q}.",
                "The skips held {q} of waste this year.", "Waste disposed of and recycled: {q}."],
         "nl": ["We produceerden {q} afval.", "Afval: {q}.", "Het totale afval kwam uit op {q}.", "De afvalverwerker haalde {q} op.",
+               "{q} bedrijfsafval.", "Restafval en gescheiden stromen samen: {q}.", "De afvalopgave telt op tot {q}.",
                "In de containers ging dit jaar {q} afval.", "Afgevoerd en gerecycled afval: {q}."],
     },
     "water_m3": {
@@ -86,8 +90,10 @@ FACTS: dict[str, dict[str, list[str]]] = {
 
 SPLIT_WASTE = {
     "en": ["Hazardous waste was {a} and non-hazardous waste {b}.", "Waste: {a} hazardous, {b} other.",
+           "Hazardous waste {a}, non-hazardous waste {b}.", "The waste log shows {a} hazardous and {b} non-hazardous.",
            "Of the waste, {a} was hazardous and {b} non-hazardous.", "We disposed of {a} of hazardous and {b} of regular waste."],
     "nl": ["Gevaarlijk afval: {a}, overig afval: {b}.", "Afval: {a} gevaarlijk en {b} overig.",
+           "Gevaarlijk afval {a}, niet-gevaarlijk afval {b}.", "Volgens het afvalregister {a} gevaarlijk en {b} niet-gevaarlijk.",
            "Daarvan was {a} gevaarlijk afval en {b} overig afval.", "We voerden {a} gevaarlijk en {b} gewoon afval af."],
 }
 
@@ -201,8 +207,13 @@ class Writer:
         return f"{fmt(value, self.lang, self.rng, decimals_of(value))} {self.unit(kind)}"
 
 
-def sample_values(rng: random.Random) -> tuple[dict, dict]:
-    """True values (in schema units) plus how each one will be written."""
+def sample_values(rng: random.Random, split: str = "train") -> tuple[dict, dict]:
+    """True values (in schema units) plus how each one will be written.
+
+    The training split shows district heat and waste more often, and waste more often in kilograms or as a
+    hazardous/non-hazardous pair, because those were the weakest fields of the first fine-tune. The test split
+    keeps its original distribution, so results stay comparable."""
+    train = split != "test"
     values: dict = {}
     how: dict = {}
     if rng.random() < 0.75:
@@ -216,7 +227,7 @@ def sample_values(rng: random.Random) -> tuple[dict, dict]:
             how["renewable_electricity_kwh"] = how["electricity_kwh"]
             values["renewable_electricity_kwh"] = round(kwh * rng.uniform(0.05, 0.8) / step) * step
     for key, low, high, p in [("natural_gas_m3", 800, 350_000, 0.5), ("diesel_litres", 400, 180_000, 0.35),
-                              ("petrol_litres", 150, 40_000, 0.2), ("district_heat_gj", 100, 25_000, 0.15)]:
+                              ("petrol_litres", 150, 40_000, 0.2), ("district_heat_gj", 100, 25_000, 0.30 if train else 0.15)]:
         if rng.random() < p:
             values[key] = round(log_uniform(rng, low, high) / 10) * 10
     if rng.random() < 0.55:
@@ -225,8 +236,8 @@ def sample_values(rng: random.Random) -> tuple[dict, dict]:
             values["employees_fte"] = round(values["employees_headcount"] * rng.uniform(0.55, 1.0), 1)
     elif rng.random() < 0.1:
         values["employees_fte"] = round(log_uniform(rng, 2, 300), 1)
-    if rng.random() < 0.35:
-        how["waste_tonnes"] = rng.choice(["tonnes", "kg", "split"])
+    if rng.random() < (0.55 if train else 0.35):
+        how["waste_tonnes"] = rng.choices(["tonnes", "kg", "split"], weights=[1, 2, 2])[0] if train else rng.choice(["tonnes", "kg", "split"])
         if how["waste_tonnes"] == "tonnes":
             values["waste_tonnes"] = round(log_uniform(rng, 0.3, 600), 1)
         else:
@@ -284,7 +295,7 @@ def make_example(rng: random.Random, split: str = "train") -> Example:
     lang = rng.choice(["en", "nl"])
     style = rng.choices(["paragraph", "email", "notes", "table"], weights=[3, 3, 2, 2])[0]
     writer = Writer(rng, lang)
-    values, how = ({}, {}) if rng.random() < 0.04 else sample_values(rng)
+    values, how = ({}, {}) if rng.random() < 0.04 else sample_values(rng, split)
     year = rng.randint(2022, 2026) if rng.random() < 0.9 else None
 
     facts: list[tuple[str, str]] = []
