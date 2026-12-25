@@ -20,13 +20,14 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "configs" / "lora.yaml"
 REPORTS = ROOT / "reports"
+_ANSI = re.compile(r"\x1b\[[0-9;]*m")  # mlx-lm colours its output even when it is captured
 # mlx-lm up to 0.2x prints "Iter 300: Val loss 1.234, ..."; newer versions print "   300    val 1.234    2.10s".
 _VAL = re.compile(r"(?:Iter (\d+): Val loss ([0-9.]+))|(?:^\s*(\d+)\s+val\s+([0-9.]+))", re.MULTILINE)
 
 
 def val_losses(log: str) -> list[tuple[int, float]]:
     """(step, validation loss) pairs from mlx_lm.lora output."""
-    return [(int(a or c), float(b or d)) for a, b, c, d in _VAL.findall(log)]
+    return [(int(a or c), float(b or d)) for a, b, c, d in _VAL.findall(_ANSI.sub("", log))]
 
 
 def sweep_config(base: dict, rate: float, iters: int, folder: Path) -> dict:
@@ -73,12 +74,21 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="LoRA learning-rate sweep with mlx-lm")
     parser.add_argument("--rates", type=float, nargs="+", default=[1e-5, 2e-5, 5e-5, 1e-4])
     parser.add_argument("--iters", type=int, default=300)
+    parser.add_argument("--from-logs", action="store_true", help="rebuild reports/sweep.md from adapters/sweep/lr_*.log")
     args = parser.parse_args()
     data = ROOT / str(yaml.safe_load(CONFIG.read_text()).get("data", "data/processed"))
     if not (data / "train.jsonl").exists():
         print(f"No training data in {data}. Run `python -m extract.pipeline data rules` first.", file=sys.stderr)
         return 2
-    results = run(args.rates, args.iters)
+    if args.from_logs:  # rebuild the report from the logs of an earlier sweep, without training
+        folder = ROOT / "adapters" / "sweep"
+        results = []
+        for rate in args.rates:
+            log = folder / f"lr_{rate:g}.log"
+            losses = val_losses(log.read_text()) if log.exists() else []
+            results.append((rate, losses[-1][1] if losses else None))
+    else:
+        results = run(args.rates, args.iters)
     text = report(results, args.iters)
     REPORTS.mkdir(exist_ok=True)
     (REPORTS / "sweep.md").write_text(text)

@@ -128,7 +128,16 @@ So I evaluated one more checkpoint, step 1,000, chosen on validation loss and no
 
 Slightly better, and the gate still fails: 78% exact match on the synthetic set against the 80% required. The differences between the two checkpoints are a handful of texts and within noise. I stopped there: trying checkpoints until one passes would be tuning on the test set. Closing the gap needs better data for the weak fields (waste totals, district heat) or a larger model.
 
-The learning rate is the config's starting value, 2e-5. A four-rate sweep did run, but the sweep script could not read the validation losses from this version of mlx-lm, so its result was lost; the script is fixed and the sweep has not been repeated yet.
+The learning rate of that run was the config's starting value, 2e-5. A sweep of four rates, 300 steps each, ran afterwards ([`reports/sweep.md`](reports/sweep.md)):
+
+| Learning rate | Validation loss after 300 steps |
+|---|---|
+| 1e-5 | 0.002 |
+| 2e-5 (used) | 0.012 |
+| 5e-5 | 0.015 |
+| 1e-4 | 0.038 |
+
+The lowest rate learns fastest here, which is the opposite of what I expected from the LoRA literature; the adapter scale of 20 already makes each update large. The full run at 2e-5 did reach 0.001, but only by step 900, so 1e-5 would probably get there sooner and may end lower. The full training has not been repeated with 1e-5, and the results above are for 2e-5. Two earlier sweep attempts produced no numbers because the script could not read mlx-lm's output; it now keeps every run's log and can rebuild the report from them (`python -m extract.sweep --from-logs`).
 
 The rules were written while looking at synthetic examples only ([`reports/errors_rules.md`](reports/errors_rules.md) shows what they miss). CI rebuilds the data and checks that the baseline numbers reproduce. Prompted-model rows can be added with `--api`.
 
@@ -149,7 +158,7 @@ Eleven fields: reporting year, electricity and renewable electricity (kWh), natu
 pytest
 ```
 
-31 tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, the rules baseline, the error report, the sweep helpers, the research-based LoRA settings, the pipeline runner, and the evaluate, compare and gate steps with a stand-in model. They run on Linux too; only training and inference need Apple silicon.
+32 tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, the rules baseline, the error report, the sweep helpers, the research-based LoRA settings, the pipeline runner, and the evaluate, compare and gate steps with a stand-in model. They run on Linux too; only training and inference need Apple silicon.
 
 ## Trade-offs and what I would change
 
