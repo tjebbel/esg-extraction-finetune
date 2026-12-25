@@ -111,3 +111,10 @@ def test_sweep_reads_validation_loss_from_old_and_new_mlx_lm_output():
     new = "   100    1.498 ▼    512 tok/s\n   100    val 1.512    3.10s\n   300    val 0.402    3.02s\n  save  0000300_adapters.safetensors\n"
     assert val_losses(old) == [(100, 1.512), (300, 0.402)]
     assert val_losses(new) == [(100, 1.512), (300, 0.402)]
+
+
+def test_sweep_reads_validation_loss_through_terminal_colour_codes():
+    from extract.sweep import val_losses
+
+    coloured = "  \x1b[38;5;244m 100\x1b[0m    \x1b[1;35mval\x1b[0m \x1b[1m0.063\x1b[0m    \x1b[38;5;244m32.76s\x1b[0m\n  \x1b[38;5;244m 300\x1b[0m    \x1b[1;35mval\x1b[0m \x1b[1m0.012\x1b[0m    \x1b[38;5;244m33.46s\x1b[0m\n"
+    assert val_losses(coloured) == [(100, 0.063), (300, 0.012)]
