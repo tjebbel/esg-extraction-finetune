@@ -124,6 +124,14 @@ pytest
 
 29 tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, the rules baseline, the error report, the sweep helpers, the research-based LoRA settings, the pipeline runner, and the evaluate, compare and gate steps with a stand-in model. They run on Linux too; only training and inference need Apple silicon.
 
+## Trade-offs and what I would change
+
+* **Synthetic training data.** It costs nothing, has perfect labels and can be regenerated, but it is cleaner than real email. That is why the release gate also uses 24 hand-written texts, and why that set should grow first.
+* **A 0.5B model.** It trains on a Mac without a GPU server and runs almost anywhere. A 1.5B or 3B model would probably score higher; the pipeline makes that a one-line change, and the gate would show whether the extra size pays.
+* **A rules baseline as the bar.** Regular expressions already reach 91% field accuracy on the hand-written set, so the fine-tune has to earn its place. The pipeline can score a prompted large model next to it for the same reason.
+* **Exact match as the headline metric.** It is strict, since one wrong field fails the whole text, and it matches how the output is used: a report cannot be half right.
+* **What I would change first:** collect a few hundred real, anonymised SME texts, because every number here is limited by how realistic the test set is.
+
 ## Limits
 
 * Synthetic text is cleaner than real email. The hand-written set is the better guide to real use, and it is small.
