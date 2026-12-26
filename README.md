@@ -96,7 +96,7 @@ python -m extract.publish --repo <your-username>/esg-extractor-qwen2.5-0.5b
 
 ## Results
 
-Measured on 25 December 2026 on an Apple-silicon iMac, on both test sets ([`reports/results.md`](reports/results.md)):
+Measured on an Apple-silicon iMac, on both test sets. The fine-tuned rows are the first run, of 25 December 2026 ([`reports/eval_run1.json`](reports/eval_run1.json)); a [second run](#second-run-new-data-and-a-lower-learning-rate) with new data scored about the same:
 
 | Run | Test set | Valid JSON | Field accuracy | Exact match | Invented | Missed | Seconds per example |
 |---|---|---|---|---|---|---|---|
@@ -113,7 +113,7 @@ What the numbers say:
 * **It beats the rules where it matters, on text nobody wrote rules for.** On the individually written set exact match goes from 50% to 79% and field accuracy from 91.3% to 98.1%. With 24 texts that is 12 against 19 fully correct: a clear direction, not a precise estimate.
 * **On synthetic text the gain over rules is small.** 97.1% against 96.0% field accuracy, at about 3 seconds per text instead of under a millisecond. If the input always looked like the synthetic data, the rules would be the better choice.
 * **The release gate failed, and the adapter is not published.** The gate asks for 80% exact match on the synthetic set; this run reached 77%. Every other threshold passed, including beating the rules by the required margin. I left the threshold where it was.
-* **Where it still goes wrong:** waste totals (90% on synthetic) and district heat (93%), and a few fuel values assigned to the wrong fuel or with a digit doubled ([`reports/errors_finetuned.md`](reports/errors_finetuned.md)). It invents a value in 1.0% of the fields that should stay empty, against 0.2% for the rules.
+* **Where it still goes wrong:** waste totals (90% on synthetic) and district heat (93%), and a few fuel values assigned to the wrong fuel or with a digit doubled ([`reports/errors_run1.md`](reports/errors_run1.md)). It invents a value in 1.0% of the fields that should stay empty, against 0.2% for the rules.
 
 Training took a little over an hour (about 3.3 seconds per step, 8.8 million trainable parameters, 1.8% of the model). Validation loss fell from 0.468 to 0.063 in the first 100 steps and to 0.001 by step 900, then rose to 0.005 at step 1,200. The table above is the last adapter, not the one with the lowest validation loss.
 
@@ -137,7 +137,33 @@ The learning rate of that run was the config's starting value, 2e-5. A sweep of 
 | 5e-5 | 0.015 |
 | 1e-4 | 0.038 |
 
-The lowest rate learns fastest here, which is the opposite of what I expected from the LoRA literature; the adapter scale of 20 already makes each update large. The full run at 2e-5 did reach 0.001, but only by step 900, so 1e-5 would probably get there sooner and may end lower. The full training has not been repeated with 1e-5, and the results above are for 2e-5. Two earlier sweep attempts produced no numbers because the script could not read mlx-lm's output; it now keeps every run's log and can rebuild the report from them (`python -m extract.sweep --from-logs`).
+The lowest rate learns fastest here, which is the opposite of what I expected from the LoRA literature; the adapter scale of 20 already makes each update large. The full run at 2e-5 did reach 0.001, but only by step 900, so 1e-5 would probably get there sooner and may end lower. The results above are for 2e-5; the second run below uses 1e-5. Two earlier sweep attempts produced no numbers because the script could not read mlx-lm's output; it now keeps every run's log and can rebuild the report from them (`python -m extract.sweep --from-logs`).
+
+### Second run: new data and a lower learning rate
+
+The first run was weakest on waste totals and district heat, so the generator got more phrasings for both, and the learning rate went from 2e-5 to 1e-5. The test sets did not change. Run on 26 December 2026 ([`reports/results.md`](reports/results.md), [`reports/errors_finetuned.md`](reports/errors_finetuned.md)):
+
+| Run | Test set | Field accuracy | Exact match | Invented | Missed |
+|---|---|---|---|---|---|
+| First | synthetic (300) | 97.1% | 77% (231) | 1.0% | 5.3% |
+| Second | synthetic (300) | 97.2% | 77% (230) | 1.5% | 4.9% |
+| First | individually written (24) | 98.1% | 79% (19) | 0.6% | 4.3% |
+| Second | individually written (24) | 97.3% | 79% (19) | 0.6% | 6.5% |
+
+**No improvement, and the gate failed again:** 77% exact match on the synthetic set against the 80% required. The adapter is not published. The errors moved instead of shrinking. Accuracy per field on the synthetic set:
+
+| Field | First | Second |
+|---|---|---|
+| Waste | 90.0% | 95.3% |
+| District heat | 93.3% | 91.3% |
+| Renewable electricity | 98.3% | 94.3% |
+| Full-time equivalents | 98.7% | 94.3% |
+| Natural gas | 95.3% | 99.0% |
+
+* The new data was meant to help waste and district heat. Waste improved; district heat did not. All 26 district-heat errors on the synthetic set are now values invented where no heat was mentioned, seven of them the renewable-electricity figure from the same text. The first run already mostly invented heat (18 times across both sets, now 27), and the new data doubled how often training texts mention it, from 15% to 30%. That was probably the wrong direction: the model needs more texts with solar power and no heat, not more heat.
+* Data and learning rate changed together, so the run cannot say which of the two caused what.
+* Validation loss fell faster (0.010 at step 100, against 0.063 in the first run) and ended at 0.001. It barely separates good adapters from mediocre ones, because the validation texts share the training phrasings and the test texts do not.
+* Two runs at the same level suggest that more of the same data will not close the gap. The next things to test are a higher LoRA rank and a larger base model, one change at a time.
 
 The rules were written while looking at synthetic examples only ([`reports/errors_rules.md`](reports/errors_rules.md) shows what they miss). CI rebuilds the data and checks that the baseline numbers reproduce. Prompted-model rows can be added with `--api`.
 
