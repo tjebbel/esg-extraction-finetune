@@ -6,7 +6,7 @@ Writes to data/processed/:
   train.jsonl, valid.jsonl   chat format for mlx-lm (system, user, assistant)
   test.jsonl                 chat format, for `mlx_lm.lora --test` (loss on held-out phrasings)
   eval_synthetic.jsonl       held-out phrasings with answers, for evaluate.py
-  eval_handwritten.jsonl     the hand-written test set with answers, for evaluate.py
+  eval_handwritten.jsonl     the individually written test set with answers, for evaluate.py
   stats.json                 counts per split, language, style and field
 """
 from __future__ import annotations

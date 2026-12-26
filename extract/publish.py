@@ -39,7 +39,7 @@ tags: [mlx, lora, information-extraction, esg, vsme, sustainability-reporting]
 
 {results}
 
-*Handwritten*: realistic examples written by hand, never used in training. *Synthetic*: generated examples in phrasings held out from training.
+*Handwritten*: realistic examples written one by one, not generated from the training templates, and never used in training. *Synthetic*: generated examples in phrasings held out from training.
 
 ## Use
 
@@ -58,7 +58,7 @@ print(generate(model, tokenizer, prompt=prompt, max_tokens=220))
 
 ## Training
 
-Synthetic examples with known answers plus curated hand-written ones; cleaned, validated and deduplicated. LoRA settings in the source repository: {source}.
+Synthetic examples with known answers plus curated, individually written ones; cleaned, validated and deduplicated. LoRA settings in the source repository: {source}.
 
 ## Limits
 
