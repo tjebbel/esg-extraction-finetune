@@ -163,7 +163,8 @@ pytest
 ## Trade-offs and what I would change
 
 * **Synthetic training data.** It costs nothing, has perfect labels and can be regenerated, but it is cleaner than real email. That is why the release gate also uses 24 hand-written texts, and why that set should grow first.
-* **A 0.5B model.** It trains on a Mac without a GPU server and runs almost anywhere. A 1.5B or 3B model would probably score higher; the pipeline makes that a one-line change, and the gate would show whether the extra size pays.
+* **A 0.5B model.** It trains on a Mac without a GPU server and runs almost anywhere. A larger model would probably score higher, but perhaps not by much: in a comparable study on merchant data, a 0.8B model reached 94.75% F1 against 96.75% for an 8B model with the same recipe ([Huang et al. 2026](https://arxiv.org/abs/2606.08051), preprint). The pipeline makes the size a one-line change, and the gate would show whether it pays.
+* **LoRA instead of full fine-tuning.** Across 310 fine-tunes, LoRA models beat their base models by 34 points on average ([Zhao et al. 2024](https://arxiv.org/abs/2405.00732), abstract). On programming and mathematics, though, LoRA at standard ranks clearly trailed full fine-tuning ([Biderman et al. 2024](https://arxiv.org/abs/2405.09673), abstract). So a higher rank is worth testing before a larger model.
 * **A rules baseline as the bar.** Regular expressions already reach 91% field accuracy on the hand-written set, so the fine-tune has to earn its place. The pipeline can score a prompted large model next to it for the same reason.
 * **Exact match as the headline metric.** It is strict, since one wrong field fails the whole text, and it matches how the output is used: a report cannot be half right.
 * **What I would change first:** collect a few hundred real, anonymised SME texts, because every number here is limited by how realistic the test set is.
