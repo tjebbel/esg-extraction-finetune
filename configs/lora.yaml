@@ -16,7 +16,7 @@ lora_parameters:
 
 batch_size: 4             # LoRA tolerates large batches worse than full fine-tuning
 iters: 1200               # about 2 epochs of 2,400+ examples
-learning_rate: 2.0e-5     # starting point; `python -m extract.sweep` picks it on validation loss
+learning_rate: 1.0e-5     # lowest validation loss in the four-rate sweep (reports/sweep.md)
 mask_prompt: true         # learn the answer only, not the prompt
 max_seq_length: 1024
 
