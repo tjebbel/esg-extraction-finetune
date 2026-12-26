@@ -4,7 +4,7 @@
 
 ![tests](https://github.com/tjebbel/esg-extraction-finetune/actions/workflows/ci.yml/badge.svg)
 
-**[See what the rules, the base model and the fine-tuned model returned for the 24 hand-written test emails](https://huggingface.co/spaces/Tjebbe/esg-extraction-finetune)** (recordings from the evaluation run; the page does not run a model).
+**[See what the rules, the base model and the fine-tuned model returned for the 24 individually written test emails](https://huggingface.co/spaces/Tjebbe/esg-extraction-finetune)** (recordings from the evaluation run; the page does not run a model).
 
 > *"Hoi! Kort: 2025 → stroom 1.024 MWh, waarvan zon 310 MWh. Gas 77.400 m³. Benzine 2.050 l, diesel 14.320 l. 76 collega's, 69,8 fte. Afval 51.300 kg, water 6.870 m³. De energierekening was € 312.450."*
 >
@@ -35,17 +35,17 @@ flowchart TD
 
 | Step | Where it lives | What it does |
 |---|---|---|
-| Training data | [`extract/generate.py`](extract/generate.py), [`data/curated/`](data/curated) | Draws true values first, then writes them as an email, a note, a paragraph or a table, in English or Dutch, with varied units, number formats and distractors. Plus 12 hand-written training examples |
+| Training data | [`extract/generate.py`](extract/generate.py), [`data/curated/`](data/curated) | Draws true values first, then writes them as an email, a note, a paragraph or a table, in English or Dutch, with varied units, number formats and distractors. Plus 12 individually written training examples |
 | Data preparation | [`extract/prepare.py`](extract/prepare.py) | Validates every example (all keys, year present in the text, FTE not above headcount...), removes duplicates within and across splits, converts to chat format |
 | Base model, method, compute | [`configs/lora.yaml`](configs/lora.yaml), [`extract/sweep.py`](extract/sweep.py) | LoRA rank 16 on every weight matrix (attention and MLP) in all 24 blocks of Qwen2.5-0.5B-Instruct, loss on the answer only, trained with `mlx-lm` on the Mac's GPU; a short sweep compares learning rates on validation loss |
 | Baselines | [`extract/baseline.py`](extract/baseline.py), [`extract/evaluate.py`](extract/evaluate.py) | Regular expressions with keyword proximity (no model); the base model with the same prompt; any hosted or local model through `--api` |
 | Evaluate | [`extract/evaluate.py`](extract/evaluate.py), [`extract/metrics.py`](extract/metrics.py) | Valid JSON, field accuracy, exact match, invented and missed values, per field, and an error report per run (missed, invented, wrong value, off by a factor 1,000) |
-| Gate and deploy | [`configs/gate.yaml`](configs/gate.yaml), [`extract/publish.py`](extract/publish.py) | A release must clear minimum scores and beat the rules baseline on the hand-written set; then the adapter is fused into the model and uploaded with a model card |
+| Gate and deploy | [`configs/gate.yaml`](configs/gate.yaml), [`extract/publish.py`](extract/publish.py) | A release must clear minimum scores and beat the rules baseline on the individually written set; then the adapter is fused into the model and uploaded with a model card |
 
 ### Two test sets, to keep the scores honest
 
 * **Synthetic, held-out phrasings (300).** Every list of phrasings in the generator keeps its last two for the test set only, so the model is tested on sentences it never saw in training, not on memorised templates.
-* **Hand-written (24).** Realistic texts I wrote myself, never used in training: Dutch and English emails, notes and tables, last year's figures in parentheses, `1,8 miljoen kWh`, waste split into hazardous and non-hazardous that has to be added up, and a meeting invitation with no datapoints at all.
+* **Individually written (24).** Realistic texts written one by one, not generated from the training templates, and never used in training (files and reports call this set `handwritten`): Dutch and English emails, notes and tables, last year's figures in parentheses, `1,8 miljoen kWh`, waste split into hazardous and non-hazardous that has to be added up, and a meeting invitation with no datapoints at all.
 
 ### Design choices
 
@@ -53,7 +53,7 @@ flowchart TD
 * **The prompt is identical for every model.** Training, evaluation and inference import the same system prompt, so the base model gets a fair chance and the gain is the fine-tuning.
 * **Answer-only loss.** `mask_prompt: true` trains on the JSON, not on repeating the instructions.
 * **LoRA settings from the research, the learning rate from data.** Thinking Machines' "LoRA Without Regret" found that LoRA matches full fine-tuning when it is applied to all weight matrices, MLP layers included, with a learning rate about ten times higher and modest batch sizes. The config follows that; `python -m extract.sweep` then compares four learning rates on validation loss instead of trusting a default.
-* **A baseline that is hard to beat.** The rules handle both number formats, unit conversions, waste totals and other-year sentences. They were written while looking at synthetic examples only; the hand-written set was never used to tune them.
+* **A baseline that is hard to beat.** The rules handle both number formats, unit conversions, waste totals and other-year sentences. They were written while looking at synthetic examples only; the individually written set was never used to tune them.
 * **Local and free.** MLX trains a 0.5B model on a Mac in about an hour; the same data works with TRL and PEFT on an NVIDIA GPU.
 
 ## Run it
@@ -103,14 +103,14 @@ Measured on 25 December 2026 on an Apple-silicon iMac, on both test sets ([`repo
 | Rules (regex, no model) | synthetic (300) | 100% | 96.0% | 68% | 0.2% | 9.8% | < 0.001 |
 | Base model, same prompt | synthetic (300) | 96% | 74.1% | 12% | 5.8% | 49.8% | 2.4 |
 | **Fine-tuned** | synthetic (300) | 99.7% | **97.1%** | **77%** | 1.0% | 5.3% | 3.4 |
-| Rules (regex, no model) | hand-written (24) | 100% | 91.3% | 50% | 0.6% | 23.7% | < 0.001 |
-| Base model, same prompt | hand-written (24) | 100% | 76.1% | 8% | 3.5% | 61.3% | 2.3 |
-| **Fine-tuned** | hand-written (24) | 100% | **98.1%** | **79%** | 0.6% | 4.3% | 2.6 |
+| Rules (regex, no model) | individually written (24) | 100% | 91.3% | 50% | 0.6% | 23.7% | < 0.001 |
+| Base model, same prompt | individually written (24) | 100% | 76.1% | 8% | 3.5% | 61.3% | 2.3 |
+| **Fine-tuned** | individually written (24) | 100% | **98.1%** | **79%** | 0.6% | 4.3% | 2.6 |
 
 What the numbers say:
 
 * **Fine-tuning turned an unusable model into the best of the three.** The base model gets one text in ten fully right; after 1,200 LoRA steps it gets four in five, and it misses 4 to 5% of the values where it used to miss half.
-* **It beats the rules where it matters, on text nobody wrote rules for.** On the hand-written set exact match goes from 50% to 79% and field accuracy from 91.3% to 98.1%. With 24 texts that is 12 against 19 fully correct: a clear direction, not a precise estimate.
+* **It beats the rules where it matters, on text nobody wrote rules for.** On the individually written set exact match goes from 50% to 79% and field accuracy from 91.3% to 98.1%. With 24 texts that is 12 against 19 fully correct: a clear direction, not a precise estimate.
 * **On synthetic text the gain over rules is small.** 97.1% against 96.0% field accuracy, at about 3 seconds per text instead of under a millisecond. If the input always looked like the synthetic data, the rules would be the better choice.
 * **The release gate failed, and the adapter is not published.** The gate asks for 80% exact match on the synthetic set; this run reached 77%. Every other threshold passed, including beating the rules by the required margin. I left the threshold where it was.
 * **Where it still goes wrong:** waste totals (90% on synthetic) and district heat (93%), and a few fuel values assigned to the wrong fuel or with a digit doubled ([`reports/errors_finetuned.md`](reports/errors_finetuned.md)). It invents a value in 1.0% of the fields that should stay empty, against 0.2% for the rules.
@@ -123,8 +123,8 @@ So I evaluated one more checkpoint, step 1,000, chosen on validation loss and no
 |---|---|---|---|---|---|
 | Step 1,200 (last) | synthetic (300) | 97.1% | 77% | 1.0% | 5.3% |
 | Step 1,000 | synthetic (300) | 97.5% | 78% | < 0.1% | 5.9% |
-| Step 1,200 (last) | hand-written (24) | 98.1% | 79% | 0.6% | 4.3% |
-| Step 1,000 | hand-written (24) | 98.1% | 83% | 0.0% | 5.4% |
+| Step 1,200 (last) | individually written (24) | 98.1% | 79% | 0.6% | 4.3% |
+| Step 1,000 | individually written (24) | 98.1% | 83% | 0.0% | 5.4% |
 
 Slightly better, and the gate still fails: 78% exact match on the synthetic set against the 80% required. The differences between the two checkpoints are a handful of texts and within noise. I stopped there: trying checkpoints until one passes would be tuning on the test set. Closing the gap needs better data for the weak fields (waste totals, district heat) or a larger model.
 
@@ -148,7 +148,7 @@ The rules were written while looking at synthetic examples only ([`reports/error
 | train | 2,440 | 2,392 synthetic + 12 curated examples, each 4 times |
 | valid | 200 | synthetic, training phrasings |
 | test (synthetic) | 300 | synthetic, held-out phrasings only |
-| test (hand-written) | 24 | written by hand, never trained on |
+| test (individually written) | 24 | not generated from the templates, never trained on |
 
 Eleven fields: reporting year, electricity and renewable electricity (kWh), natural gas (m3), diesel and petrol (litres), district heat (GJ), headcount, FTE, total waste (tonnes) and water (m3), the energy, workforce, waste and water datapoints of the Voluntary Standard's Basic Module that small companies most often have to dig out of bills and emails.
 
@@ -162,16 +162,16 @@ pytest
 
 ## Trade-offs and what I would change
 
-* **Synthetic training data.** It costs nothing, has perfect labels and can be regenerated, but it is cleaner than real email. That is why the release gate also uses 24 hand-written texts, and why that set should grow first.
+* **Synthetic training data.** It costs nothing, has perfect labels and can be regenerated, but it is cleaner than real email. That is why the release gate also uses 24 individually written texts, and why that set should grow first.
 * **A 0.5B model.** It trains on a Mac without a GPU server and runs almost anywhere. A larger model would probably score higher, but perhaps not by much: in a comparable study on merchant data, a 0.8B model reached 94.75% F1 against 96.75% for an 8B model with the same recipe ([Huang et al. 2026](https://arxiv.org/abs/2606.08051), preprint). The pipeline makes the size a one-line change, and the gate would show whether it pays.
 * **LoRA instead of full fine-tuning.** Across 310 fine-tunes, LoRA models beat their base models by 34 points on average ([Zhao et al. 2024](https://arxiv.org/abs/2405.00732), abstract). On programming and mathematics, though, LoRA at standard ranks clearly trailed full fine-tuning ([Biderman et al. 2024](https://arxiv.org/abs/2405.09673), abstract). So a higher rank is worth testing before a larger model.
-* **A rules baseline as the bar.** Regular expressions already reach 91% field accuracy on the hand-written set, so the fine-tune has to earn its place. The pipeline can score a prompted large model next to it for the same reason.
+* **A rules baseline as the bar.** Regular expressions already reach 91% field accuracy on the individually written set, so the fine-tune has to earn its place. The pipeline can score a prompted large model next to it for the same reason.
 * **Exact match as the headline metric.** It is strict, since one wrong field fails the whole text, and it matches how the output is used: a report cannot be half right.
 * **What I would change first:** collect a few hundred real, anonymised SME texts, because every number here is limited by how realistic the test set is.
 
 ## Limits
 
-* Synthetic text is cleaner than real email. The hand-written set is the better guide to real use, and it is small.
+* Synthetic text is cleaner than real email. The individually written set is the better guide to real use, and it is small.
 * Eleven fields, the most common units, English and Dutch.
 * A fine-tuned 0.5B model still makes mistakes: extracted values should be checked before they go into a report. The [VSME Report Copilot](https://github.com/tjebbel/vsme-report-copilot) is where they would be checked.
 
