@@ -102,17 +102,17 @@ Measured on an Apple-silicon iMac, on both test sets. The fine-tuned rows are th
 |---|---|---|---|---|---|---|---|
 | Rules (regex, no model) | synthetic (300) | 100% | 96.0% | 68% | 0.2% | 9.8% | < 0.001 |
 | Base model, same prompt | synthetic (300) | 96% | 74.1% | 12% | 5.8% | 49.8% | 2.4 |
-| **Fine-tuned** | synthetic (300) | 99.7% | **97.1%** | **77%** | 1.0% | 5.3% | 3.4 |
+| **Fine-tuned, first run** | synthetic (300) | 99.7% | **97.1%** | **77%** | 1.0% | 5.3% | 3.4 |
 | Rules (regex, no model) | individually written (24) | 100% | 91.3% | 50% | 0.6% | 23.7% | < 0.001 |
 | Base model, same prompt | individually written (24) | 100% | 76.1% | 8% | 3.5% | 61.3% | 2.3 |
-| **Fine-tuned** | individually written (24) | 100% | **98.1%** | **79%** | 0.6% | 4.3% | 2.6 |
+| **Fine-tuned, first run** | individually written (24) | 100% | **98.1%** | **79%** | 0.6% | 4.3% | 2.6 |
 
 What the numbers say:
 
 * **Fine-tuning turned an unusable model into the best of the three.** The base model gets one text in ten fully right; after 1,200 LoRA steps it gets four in five, and it misses 4 to 5% of the values where it used to miss half.
 * **It beats the rules where it matters, on text nobody wrote rules for.** On the individually written set exact match goes from 50% to 79% and field accuracy from 91.3% to 98.1%. With 24 texts that is 12 against 19 fully correct: a clear direction, not a precise estimate.
 * **On synthetic text the gain over rules is small.** 97.1% against 96.0% field accuracy, at about 3 seconds per text instead of under a millisecond. If the input always looked like the synthetic data, the rules would be the better choice.
-* **The release gate failed, and the adapter is not published.** The gate asks for 80% exact match on the synthetic set; this run reached 77%. Every other threshold passed, including beating the rules by the required margin. I left the threshold where it was.
+* **The release gate failed on this first run, and the adapter is not published.** The gate asks for 80% exact match on the synthetic set; this run reached 77%. Every other threshold passed, including beating the rules by the required margin. I left the threshold where it was.
 * **Where it still goes wrong:** waste totals (90% on synthetic) and district heat (93%), and a few fuel values assigned to the wrong fuel or with a digit doubled ([`reports/errors_run1.md`](reports/errors_run1.md)). It invents a value in 1.0% of the fields that should stay empty, against 0.2% for the rules.
 
 Training took a little over an hour (about 3.3 seconds per step, 8.8 million trainable parameters, 1.8% of the model). Validation loss fell from 0.468 to 0.063 in the first 100 steps and to 0.001 by step 900, then rose to 0.005 at step 1,200. The table above is the last adapter, not the one with the lowest validation loss.
