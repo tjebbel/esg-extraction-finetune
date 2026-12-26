@@ -96,7 +96,7 @@ python -m extract.publish --repo <your-username>/esg-extractor-qwen2.5-0.5b
 
 ## Results
 
-Measured on an Apple-silicon iMac, on both test sets. The fine-tuned rows are the first run, of 25 December 2026 ([`reports/eval_run1.json`](reports/eval_run1.json)); a [second run](#second-run-new-data-and-a-lower-learning-rate) with new data scored about the same:
+Measured on an Apple-silicon iMac, on both test sets. The fine-tuned rows are the first run, of 25 December 2026 ([`reports/eval_run1.json`](reports/eval_run1.json)); a [second run](#second-run-new-data-and-a-lower-learning-rate) scored about the same and a [third](#third-run-the-gate-passes) reached 83% exact match on the synthetic set:
 
 | Run | Test set | Valid JSON | Field accuracy | Exact match | Invented | Missed | Seconds per example |
 |---|---|---|---|---|---|---|---|
@@ -163,8 +163,25 @@ The first run was weakest on waste totals and district heat, so the generator go
 * The new data was meant to help waste and district heat. Waste improved; district heat did not. All 26 district-heat errors on the synthetic set are now values invented where no heat was mentioned, 19 of them the natural-gas figure from the same text and seven the renewable-electricity figure. The first run already mostly invented heat (18 times across both sets, now 27), and the new data doubled how often training texts mention it, from 15% to 30%. That was probably the wrong direction: the model needs more texts about gas heating and solar power without district heat, not more district heat.
 * Data and learning rate changed together, so the run cannot say which of the two caused what.
 * Validation loss fell faster (0.010 at step 100, against 0.063 in the first run) and ended at 0.001. It barely separates good adapters from mediocre ones, because the validation texts share the training phrasings and the test texts do not.
-* **What changes for a third run:** district heat goes back to 15% of the training texts, on-site renewable power goes from 35% to 50% of the texts with electricity, and gas heating and solar power get new phrasings. The waste data and the learning rate stay as they are. If that run also stays below 80%, a larger base model is the next step.
-* These changes come from reading errors on the test sets, so the test sets now also steer development. The held-out phrasings still never appear in training, but a release needs a fresh set of real or individually written texts that played no part in these choices.
+
+### Third run: the gate passes
+
+For the third run, district heat went back to 15% of the training texts, on-site renewable power went from 35% to 50% of the texts with electricity, and gas heating and solar power got new phrasings. The waste data, the learning rate and both test sets stayed the same. Run on 26 December 2026 ([`reports/eval_run3.json`](reports/eval_run3.json), [`reports/errors_run3.md`](reports/errors_run3.md)):
+
+| Run | Test set | Field accuracy | Exact match | Invented | Missed |
+|---|---|---|---|---|---|
+| First | synthetic (300) | 97.1% | 77% (231) | 1.0% | 5.3% |
+| Second | synthetic (300) | 97.2% | 77% (230) | 1.5% | 4.9% |
+| **Third** | synthetic (300) | **98.4%** | **83% (250)** | 0.2% | 3.6% |
+| First | individually written (24) | 98.1% | 79% (19) | 0.6% | 4.3% |
+| Second | individually written (24) | 97.3% | 79% (19) | 0.6% | 6.5% |
+| **Third** | individually written (24) | 98.1% | 79% (19) | 0.0% | 5.4% |
+
+* **The diagnosis held up.** Invented district heat on the synthetic set fell from 26 cases to one. District heat went from 91.3% to 99.3% correct and renewable electricity from 94.3% to 100%.
+* **All thresholds are met, but not by much.** With 300 texts, the 95% interval around 83% runs from about 79% to 87%, so the true score could still lie just under 80%.
+* **No gain on the individually written texts.** They stay at 19 of 24. The improvement is shown on synthetic text only.
+* **The changes came from reading errors on the test sets**, so those sets now also steer development and the score is probably somewhat flattering. The held-out phrasings themselves never appear in training. The adapter is therefore not published yet: that needs a fresh set of real or individually written texts that played no part in these choices.
+* **What is still weak:** full-time equivalents and waste (both 94.7%), petrol (97.0%) and natural gas (97.3%).
 
 The rules were written while looking at synthetic examples only ([`reports/errors_rules.md`](reports/errors_rules.md) shows what they miss). CI rebuilds the data and checks that the baseline numbers reproduce. Prompted-model rows can be added with `--api`.
 

@@ -10,5 +10,7 @@
 | run1 | Qwen/Qwen2.5-0.5B-Instruct + qwen2.5-0.5b-esg | handwritten (24) | 100% | 98.1% | 79% | 0.6% | 4.3% | 2.57 |
 | run2 | Qwen/Qwen2.5-0.5B-Instruct + qwen2.5-0.5b-esg | synthetic (300) | 100% | 97.2% | 77% | 1.5% | 4.9% | 2.85 |
 | run2 | Qwen/Qwen2.5-0.5B-Instruct + qwen2.5-0.5b-esg | handwritten (24) | 100% | 97.3% | 79% | 0.6% | 6.5% | 2.52 |
+| run3 | Qwen/Qwen2.5-0.5B-Instruct + qwen2.5-0.5b-esg | synthetic (300) | 100% | 98.4% | 83% | 0.2% | 3.6% | 2.62 |
+| run3 | Qwen/Qwen2.5-0.5B-Instruct + qwen2.5-0.5b-esg | handwritten (24) | 100% | 98.1% | 79% | 0.0% | 5.4% | 2.51 |
 | step1000 | Qwen/Qwen2.5-0.5B-Instruct + step1000 | synthetic (300) | 100% | 97.5% | 78% | 0.0% | 5.9% | 2.60 |
 | step1000 | Qwen/Qwen2.5-0.5B-Instruct + step1000 | handwritten (24) | 100% | 98.1% | 83% | 0.0% | 5.4% | 2.79 |
