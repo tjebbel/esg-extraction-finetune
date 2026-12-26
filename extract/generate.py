@@ -31,15 +31,15 @@ FACTS: dict[str, dict[str, list[str]]] = {
                "In totaal ging er {q} aan elektriciteit doorheen.", "Verbruik elektra: {q}."],
     },
     "renewable_electricity_kwh": {
-        "en": ["Of that, {q} was renewable.", "Renewable electricity: {q}.", "{q} came from our own solar panels.",
+        "en": ["Our panels generated {q}.", "Solar generation on site: {q}.", "Of that, {q} was renewable.", "Renewable electricity: {q}.", "{q} came from our own solar panels.",
                "Green electricity accounted for {q}.", "Our solar roof supplied {q} of it.", "{q} of the electricity was certified green power."],
-        "nl": ["Daarvan was {q} groene stroom.", "Hernieuwbare elektriciteit: {q}.", "{q} kwam van onze eigen zonnepanelen.",
+        "nl": ["Onze panelen wekten {q} op.", "Eigen opwek met zon: {q}.", "Daarvan was {q} groene stroom.", "Hernieuwbare elektriciteit: {q}.", "{q} kwam van onze eigen zonnepanelen.",
                "Het groene deel bedroeg {q}.", "Ons zonnedak leverde daarvan {q}.", "{q} van de stroom was gecertificeerd groen."],
     },
     "natural_gas_m3": {
-        "en": ["Natural gas use was {q}.", "Gas: {q}", "We burned {q} of natural gas for heating.", "The gas bill covers {q}.",
+        "en": ["The building is heated with gas: {q}.", "Gas for space heating: {q}.", "Natural gas use was {q}.", "Gas: {q}", "We burned {q} of natural gas for heating.", "The gas bill covers {q}.",
                "Gas consumption for the year: {q}.", "Our boilers used {q} of gas.", "Heating gas came to {q}."],
-        "nl": ["Het gasverbruik was {q}.", "Gas: {q}", "We stookten {q} aardgas.", "De gasrekening gaat over {q}.",
+        "nl": ["Het pand wordt met gas verwarmd: {q}.", "Gas voor het verwarmen van de hal: {q}.", "Het gasverbruik was {q}.", "Gas: {q}", "We stookten {q} aardgas.", "De gasrekening gaat over {q}.",
                "Aardgasverbruik over het jaar: {q}.", "De ketels verbruikten {q} gas.", "Voor verwarming ging er {q} gas doorheen."],
     },
     "diesel_litres": {
@@ -210,9 +210,10 @@ class Writer:
 def sample_values(rng: random.Random, split: str = "train") -> tuple[dict, dict]:
     """True values (in schema units) plus how each one will be written.
 
-    The training split shows district heat and waste more often, and waste more often in kilograms or as a
-    hazardous/non-hazardous pair, because those were the weakest fields of the first fine-tune. The test split
-    keeps its original distribution, so results stay comparable."""
+    The training split shows waste more often, and more often in kilograms or as a hazardous/non-hazardous pair,
+    because waste was the weakest field of the first fine-tune. It also shows on-site renewable power more often.
+    District heat stays rare: showing it twice as often made the second fine-tune report gas and solar figures as
+    heat. The test split keeps its original distribution, so results stay comparable."""
     train = split != "test"
     values: dict = {}
     how: dict = {}
@@ -223,11 +224,11 @@ def sample_values(rng: random.Random, split: str = "train") -> tuple[dict, dict]
         if not how["electricity_kwh"] and kwh >= 1_000_000 and rng.random() < 0.3:
             kwh = round(kwh, -5)
         values["electricity_kwh"] = kwh
-        if rng.random() < 0.35:
+        if rng.random() < (0.5 if train else 0.35):
             how["renewable_electricity_kwh"] = how["electricity_kwh"]
             values["renewable_electricity_kwh"] = round(kwh * rng.uniform(0.05, 0.8) / step) * step
     for key, low, high, p in [("natural_gas_m3", 800, 350_000, 0.5), ("diesel_litres", 400, 180_000, 0.35),
-                              ("petrol_litres", 150, 40_000, 0.2), ("district_heat_gj", 100, 25_000, 0.30 if train else 0.15)]:
+                              ("petrol_litres", 150, 40_000, 0.2), ("district_heat_gj", 100, 25_000, 0.15)]:
         if rng.random() < p:
             values[key] = round(log_uniform(rng, low, high) / 10) * 10
     if rng.random() < 0.55:

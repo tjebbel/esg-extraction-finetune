@@ -1,4 +1,4 @@
-# Errors of run 'finetuned'
+# Errors of run 'run2'
 
 | Field | Missed | Invented | Wrong value | Unit (x1000) |
 |---|---|---|---|---|

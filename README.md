@@ -141,7 +141,7 @@ The lowest rate learns fastest here, which is the opposite of what I expected fr
 
 ### Second run: new data and a lower learning rate
 
-The first run was weakest on waste totals and district heat, so the generator got more phrasings for both, and the learning rate went from 2e-5 to 1e-5. The test sets did not change. Run on 26 December 2026 ([`reports/results.md`](reports/results.md), [`reports/errors_finetuned.md`](reports/errors_finetuned.md)):
+The first run was weakest on waste totals and district heat, so the generator got more phrasings for both, and the learning rate went from 2e-5 to 1e-5. The test sets did not change. Run on 26 December 2026 ([`reports/results.md`](reports/results.md), [`reports/errors_run2.md`](reports/errors_run2.md)):
 
 | Run | Test set | Field accuracy | Exact match | Invented | Missed |
 |---|---|---|---|---|---|
@@ -160,10 +160,11 @@ The first run was weakest on waste totals and district heat, so the generator go
 | Full-time equivalents | 98.7% | 94.3% |
 | Natural gas | 95.3% | 99.0% |
 
-* The new data was meant to help waste and district heat. Waste improved; district heat did not. All 26 district-heat errors on the synthetic set are now values invented where no heat was mentioned, seven of them the renewable-electricity figure from the same text. The first run already mostly invented heat (18 times across both sets, now 27), and the new data doubled how often training texts mention it, from 15% to 30%. That was probably the wrong direction: the model needs more texts with solar power and no heat, not more heat.
+* The new data was meant to help waste and district heat. Waste improved; district heat did not. All 26 district-heat errors on the synthetic set are now values invented where no heat was mentioned, 19 of them the natural-gas figure from the same text and seven the renewable-electricity figure. The first run already mostly invented heat (18 times across both sets, now 27), and the new data doubled how often training texts mention it, from 15% to 30%. That was probably the wrong direction: the model needs more texts about gas heating and solar power without district heat, not more district heat.
 * Data and learning rate changed together, so the run cannot say which of the two caused what.
 * Validation loss fell faster (0.010 at step 100, against 0.063 in the first run) and ended at 0.001. It barely separates good adapters from mediocre ones, because the validation texts share the training phrasings and the test texts do not.
-* Two runs at the same level suggest that more of the same data will not close the gap. The next things to test are a higher LoRA rank and a larger base model, one change at a time.
+* **What changes for a third run:** district heat goes back to 15% of the training texts, on-site renewable power goes from 35% to 50% of the texts with electricity, and gas heating and solar power get new phrasings. The waste data and the learning rate stay as they are. If that run also stays below 80%, a larger base model is the next step.
+* These changes come from reading errors on the test sets, so the test sets now also steer development. The held-out phrasings still never appear in training, but a release needs a fresh set of real or individually written texts that played no part in these choices.
 
 The rules were written while looking at synthetic examples only ([`reports/errors_rules.md`](reports/errors_rules.md) shows what they miss). CI rebuilds the data and checks that the baseline numbers reproduce. Prompted-model rows can be added with `--api`.
 
