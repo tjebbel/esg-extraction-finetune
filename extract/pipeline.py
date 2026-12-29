@@ -32,7 +32,13 @@ STEPS: dict[str, tuple[str, list[list[str]], bool]] = {
                                                     [PY, "-m", "extract.evaluate", "--errors", "finetuned"]], True),
     "compare": ("write reports/results.md", [[PY, "-m", "extract.evaluate", "--compare"]], False),
     "gate": ("check the release thresholds", [[PY, "-m", "extract.evaluate", "--gate", "reports/eval_finetuned.json"]], False),
+    "release": ("test rules and adapter on the fresh texts and check configs/release.yaml", [
+        [PY, "-m", "extract.evaluate", "--rules", "--sets", "fresh", "--name", "rules_fresh"],
+        [PY, "-m", "extract.evaluate", "--model", MODEL, "--adapter", ADAPTER, "--sets", "fresh", "--name", "finetuned_fresh"],
+        [PY, "-m", "extract.evaluate", "--gate", "reports/eval_finetuned_fresh.json", "--gate-config", "configs/release.yaml"],
+    ], True),
 }
+DEFAULT_STEPS = [name for name in STEPS if name != "release"]  # the release test is a deliberate, separate step
 
 
 def mlx_available() -> bool:
@@ -47,7 +53,7 @@ def mlx_available() -> bool:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("steps", nargs="*", default=list(STEPS), help=f"any of: {', '.join(STEPS)}")
+    parser.add_argument("steps", nargs="*", default=DEFAULT_STEPS, help=f"any of: {', '.join(STEPS)}")
     parser.add_argument("--list", action="store_true")
     args = parser.parse_args()
     if args.list:

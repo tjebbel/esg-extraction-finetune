@@ -89,7 +89,8 @@ def write_jsonl(path: Path, rows: list[dict]) -> None:
 def build(n_train: int = 2400, n_valid: int = 200, n_test: int = 300, seed: int = 42, seed_repeats: int = 4, out: Path = OUT) -> dict:
     out.mkdir(parents=True, exist_ok=True)
     handwritten = load_curated(CURATED / "test_handwritten.jsonl")
-    seen = {dedupe_key(r["text"]) for r in handwritten}  # nothing in training may equal a test text
+    fresh = CURATED / "test_fresh.jsonl"  # the release test, once it is there
+    seen = {dedupe_key(r["text"]) for r in handwritten + (load_curated(fresh) if fresh.exists() else [])}  # nothing in training may equal a test text
 
     train, dropped_train = clean_split(to_rows(generate(n_train, seed, "train")), seen)
     seeds = load_curated(CURATED / "train_seed.jsonl")

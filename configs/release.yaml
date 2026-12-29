@@ -1,0 +1,12 @@
+# The final check before the adapter is published (python -m extract.evaluate --gate ... --gate-config configs/release.yaml).
+# The other test sets have steered development, so this one runs on fresh texts that played no part in any choice.
+# These minimums were set before the first run on them, and equal those for the handwritten set in gate.yaml.
+fresh:
+  json_valid: 0.95
+  field_accuracy: 0.93
+
+beat_baseline:
+  run: rules_fresh
+  fresh:
+    exact_match: 0.10
+    field_accuracy: 0.02

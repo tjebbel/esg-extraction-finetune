@@ -180,7 +180,7 @@ For the third run, district heat went back to 15% of the training texts, on-site
 * **The diagnosis held up.** Invented district heat on the synthetic set fell from 26 cases to one. District heat went from 91.3% to 99.3% correct and renewable electricity from 94.3% to 100%.
 * **All thresholds are met, but not by much.** With 300 texts, the 95% interval around 83% runs from about 79% to 87%, so the true score could still lie just under 80%.
 * **No gain on the individually written texts.** They stay at 19 of 24. The improvement is shown on synthetic text only.
-* **The changes came from reading errors on the test sets**, so those sets now also steer development and the score is probably somewhat flattering. The held-out phrasings themselves never appear in training. The adapter is therefore not published yet: that needs a fresh set of real or individually written texts that played no part in these choices.
+* **The changes came from reading errors on the test sets**, so those sets now also steer development and the score is probably somewhat flattering. The held-out phrasings themselves never appear in training. The adapter is therefore not published yet: that needs a fresh set of real or individually written texts that played no part in these choices. The minimums for that test are already fixed in [`configs/release.yaml`](configs/release.yaml), before anyone has seen a score on it; `python -m extract.pipeline release` runs it once the texts are in place.
 * **What is still weak:** full-time equivalents and waste (both 94.7%), petrol (97.0%) and natural gas (97.3%).
 
 The rules were written while looking at synthetic examples only ([`reports/errors_rules.md`](reports/errors_rules.md) shows what they miss). CI rebuilds the data and checks that the baseline numbers reproduce. Prompted-model rows can be added with `--api`.
@@ -202,7 +202,7 @@ Eleven fields: reporting year, electricity and renewable electricity (kWh), natu
 pytest
 ```
 
-32 tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, the rules baseline, the error report, the sweep helpers, the research-based LoRA settings, the pipeline runner, and the evaluate, compare and gate steps with a stand-in model. They run on Linux too; only training and inference need Apple silicon.
+33 tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, the rules baseline, the error report, the sweep helpers, the research-based LoRA settings, the pipeline runner, and the evaluate, compare and gate steps with a stand-in model. They run on Linux too; only training and inference need Apple silicon.
 
 ## Trade-offs and what I would change
 

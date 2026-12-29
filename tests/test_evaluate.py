@@ -64,3 +64,18 @@ def _empty_run(reports):
     path = reports / "eval_empty.json"
     path.write_text(json.dumps({"name": "empty", "model": "none", "sets": {}}))
     return path
+
+
+def test_release_gate_uses_its_own_set_and_thresholds(tmp_path):
+    from pathlib import Path
+
+    config = Path(evaluate.__file__).resolve().parents[1] / "configs" / "release.yaml"
+    scores = lambda field, exact: {"sets": {"fresh": {"json_valid": 1.0, "field_accuracy": field, "exact_match": exact}}}  # noqa: E731
+    (tmp_path / "eval_rules_fresh.json").write_text(json.dumps(scores(0.90, 0.50)))
+    (tmp_path / "eval_good.json").write_text(json.dumps(scores(0.95, 0.75)))
+    (tmp_path / "eval_close.json").write_text(json.dumps(scores(0.94, 0.55)))
+    assert evaluate.gate(tmp_path / "eval_good.json", config) == []
+    assert any("exact_match must beat the rules_fresh baseline" in f for f in evaluate.gate(tmp_path / "eval_close.json", config))
+    from extract import pipeline
+
+    assert "release" in pipeline.STEPS and "release" not in pipeline.DEFAULT_STEPS

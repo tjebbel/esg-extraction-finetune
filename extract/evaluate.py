@@ -21,7 +21,8 @@ from .prompts import SYSTEM, chat
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "processed"
 REPORTS = ROOT / "reports"
-SETS = {"synthetic": DATA / "eval_synthetic.jsonl", "handwritten": DATA / "eval_handwritten.jsonl"}
+SETS = {"synthetic": DATA / "eval_synthetic.jsonl", "handwritten": DATA / "eval_handwritten.jsonl",
+        "fresh": ROOT / "data" / "curated" / "test_fresh.jsonl"}  # fresh: only for the release check, see configs/release.yaml
 GATE_CONFIG = ROOT / "configs" / "gate.yaml"
 
 
@@ -188,6 +189,7 @@ def main() -> int:
     parser.add_argument("--limit", type=int, help="Only the first N examples per set")
     parser.add_argument("--compare", action="store_true", help="Write reports/results.md")
     parser.add_argument("--gate", type=Path, help="Check a result file against configs/gate.yaml")
+    parser.add_argument("--gate-config", type=Path, default=GATE_CONFIG, help="Thresholds for --gate (default: configs/gate.yaml)")
     parser.add_argument("--rules", action="store_true", help="Evaluate the rule-based baseline (no model)")
     parser.add_argument("--errors", metavar="RUN", help="Write reports/errors_RUN.md from that run's predictions")
     args = parser.parse_args()
@@ -197,7 +199,7 @@ def main() -> int:
         return 0
 
     if args.gate:
-        failures = gate(args.gate)
+        failures = gate(args.gate, args.gate_config)
         if failures:
             print("Gate failed:\n  " + "\n  ".join(failures))
             print("Retrain: add or fix data for the weak fields (see reports/predictions_*), or train longer.")
