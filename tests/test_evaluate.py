@@ -79,3 +79,21 @@ def test_release_gate_uses_its_own_set_and_thresholds(tmp_path):
     from extract import pipeline
 
     assert "release" in pipeline.STEPS and "release" not in pipeline.DEFAULT_STEPS
+
+
+def test_gate_refuses_a_partial_run_and_reports_missing_scores(tmp_path):
+    full = {"json_valid": 1.0, "field_accuracy": 1.0, "exact_match": 1.0}
+    write = lambda name, **sets: (tmp_path / f"eval_{name}.json").write_text(json.dumps({"sets": sets}))  # noqa: E731
+    write("rules", synthetic={"n": 300, **full, "exact_match": 0.5}, handwritten={"n": 24, **full, "exact_match": 0.5, "field_accuracy": 0.9})
+    write("whole", synthetic={"n": 300, **full}, handwritten={"n": 24, **full})
+    assert evaluate.gate(tmp_path / "eval_whole.json") == []
+
+    write("limited", synthetic={"n": 3, **full}, handwritten={"n": 3, **full})  # python -m extract.evaluate --limit 3
+    failures = evaluate.gate(tmp_path / "eval_limited.json")
+    assert len(failures) == 2 and all("evaluate the whole set" in f for f in failures)
+
+    write("partial", synthetic={"n": 300, "json_valid": 1.0}, handwritten={"n": 24, **full})
+    assert any("synthetic field_accuracy: not in the result" in f for f in evaluate.gate(tmp_path / "eval_partial.json"))
+
+    write("rules", synthetic={"n": 300, **full})  # the baseline was not run on the handwritten set
+    assert any("baseline has no score" in f for f in evaluate.gate(tmp_path / "eval_whole.json"))
