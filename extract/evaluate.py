@@ -165,12 +165,19 @@ def gate(result_path: Path, config_path: Path = GATE_CONFIG) -> list[str]:
             failures.append(f"baseline {baseline['run']!r} not evaluated: run python -m extract.evaluate --rules")
         else:
             reference = json.loads(baseline_path.read_text())
+            for set_name, theirs in reference["sets"].items():
+                # A run with --limit scores a handful of texts; it may not pass for the whole set.
+                ours = result["sets"].get(set_name)
+                if ours is not None and set_name in thresholds | baseline and ours.get("n") != theirs.get("n"):
+                    failures.append(f"{set_name}: evaluated on {ours.get('n')} texts, the {baseline['run']} baseline on {theirs.get('n')}; evaluate the whole set (no --limit)")
             for set_name, margins in baseline.items():
                 if set_name == "run":
                     continue
                 for metric, margin in margins.items():
                     ours, theirs = result["sets"].get(set_name, {}).get(metric), reference["sets"].get(set_name, {}).get(metric)
-                    if ours is None or theirs is None or ours < theirs + margin:
+                    if theirs is None:
+                        failures.append(f"{set_name} {metric}: the {baseline['run']} baseline has no score for it")
+                    elif ours is None or ours < theirs + margin:
                         got = "nothing" if ours is None else f"{ours:.3f}"
                         failures.append(f"{set_name} {metric} must beat the {baseline['run']} baseline ({theirs:.3f}) by {margin}, got {got}")
     for set_name, minimums in thresholds.items():
@@ -179,7 +186,9 @@ def gate(result_path: Path, config_path: Path = GATE_CONFIG) -> list[str]:
             failures.append(f"{set_name}: not evaluated")
             continue
         for metric, minimum in minimums.items():
-            if metrics[metric] < minimum:
+            if metrics.get(metric) is None:
+                failures.append(f"{set_name} {metric}: not in the result")
+            elif metrics[metric] < minimum:
                 failures.append(f"{set_name} {metric} {metrics[metric]:.3f} < {minimum}")
     return failures
 
