@@ -79,3 +79,21 @@ def test_release_gate_uses_its_own_set_and_thresholds(tmp_path):
     from extract import pipeline
 
     assert "release" in pipeline.STEPS and "release" not in pipeline.DEFAULT_STEPS
+
+
+def test_worked_examples_come_from_the_training_texts(monkeypatch):
+    class Recorder:
+        model = "m"
+
+        def chat(self, system, messages, max_tokens=0):
+            self.messages = messages
+            return type("R", (), {"text": "{}"})()
+
+    llm = Recorder()
+    monkeypatch.setattr("extract.llm.get_llm", lambda provider, model: llm)
+    predictor = evaluate.APIPredictor("ollama", "m", shots=4)
+    predictor.predict("the text")
+    assert [m.role for m in llm.messages] == ["user", "assistant"] * 4 + ["user"] and "4 examples" in predictor.name
+    curated = evaluate.ROOT / "data" / "curated"
+    tests = {row["text"] for row in evaluate.load_set(curated / "test_handwritten.jsonl")}
+    assert not tests & {m.content for m in llm.messages}

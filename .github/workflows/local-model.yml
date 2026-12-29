@@ -1,0 +1,46 @@
+name: prompted local models
+
+# Does a fine-tuned 0.5B model beat larger ones that only get instructions? Runs open models through Ollama
+# on the same test sets, with and without worked examples. No API key, no cost; a few hours on a CPU.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/local-model.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  evaluate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        model: ["qwen2.5:3b", "qwen2.5:7b"]
+        shots: [0, 4]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+          cache: pip
+      - run: pip install -e ".[api]"
+      - name: Install and start Ollama
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama || true
+          OLLAMA_CONTEXT_LENGTH=8192 OLLAMA_NUM_PARALLEL=1 OLLAMA_KEEP_ALIVE=-1 nohup ollama serve > ollama.log 2>&1 &
+          for i in $(seq 30); do curl -sf http://localhost:11434/api/version && break; sleep 2; done
+          ollama pull ${{ matrix.model }}
+      - run: python -m extract.prepare
+      - run: >-
+          python -m extract.evaluate --api ollama --api-model ${{ matrix.model }} --shots ${{ matrix.shots }}
+          --name prompted_${{ matrix.shots }}shot
+      - run: python -m json.tool reports/eval_prompted_${{ matrix.shots }}shot.json | tee -a "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.model == 'qwen2.5:3b' && '3b' || '7b' }}-${{ matrix.shots }}shot
+          path: reports/*prompted*
