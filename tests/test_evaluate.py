@@ -97,3 +97,21 @@ def test_gate_refuses_a_partial_run_and_reports_missing_scores(tmp_path):
 
     write("rules", synthetic={"n": 300, **full})  # the baseline was not run on the handwritten set
     assert any("baseline has no score" in f for f in evaluate.gate(tmp_path / "eval_whole.json"))
+
+
+def test_worked_examples_come_from_the_training_texts(monkeypatch):
+    class Recorder:
+        model = "m"
+
+        def chat(self, system, messages, max_tokens=0):
+            self.messages = messages
+            return type("R", (), {"text": "{}"})()
+
+    llm = Recorder()
+    monkeypatch.setattr("extract.llm.get_llm", lambda provider, model: llm)
+    predictor = evaluate.APIPredictor("ollama", "m", shots=4)
+    predictor.predict("the text")
+    assert [m.role for m in llm.messages] == ["user", "assistant"] * 4 + ["user"] and "4 examples" in predictor.name
+    curated = evaluate.ROOT / "data" / "curated"
+    tests = {row["text"] for row in evaluate.load_set(curated / "test_handwritten.jsonl")}
+    assert not tests & {m.content for m in llm.messages}

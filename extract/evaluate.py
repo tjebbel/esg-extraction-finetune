@@ -17,6 +17,7 @@ from typing import Protocol
 
 from .metrics import interval, score
 from .prompts import SYSTEM, chat
+from .schema import to_json
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "data" / "processed"
@@ -51,15 +52,19 @@ class MLXPredictor:
 class APIPredictor:
     """A hosted model through the provider-neutral client (anthropic, openai or ollama)."""
 
-    def __init__(self, provider: str, model: str | None = None):
+    def __init__(self, provider: str, model: str | None = None, shots: int = 0):
         from .llm import Message, get_llm
 
         self._message = Message
         self.llm = get_llm(provider, model)
-        self.name = f"{provider}:{self.llm.model}"
+        self.name = f"{provider}:{self.llm.model}" + (f", {shots} examples" if shots else "")
+        # Worked examples come from the curated training texts, never from a test set.
+        self.examples = []
+        for row in load_set(ROOT / "data" / "curated" / "train_seed.jsonl")[:shots]:
+            self.examples += [Message("user", row["text"]), Message("assistant", to_json(row["answer"]))]
 
     def predict(self, text: str) -> str:
-        return self.llm.chat(SYSTEM, [self._message("user", text)], max_tokens=400).text
+        return self.llm.chat(SYSTEM, [*self.examples, self._message("user", text)], max_tokens=400).text
 
 
 def load_set(path: Path, limit: int | None = None) -> list[dict]:
@@ -194,6 +199,7 @@ def main() -> int:
     parser.add_argument("--adapter", help="LoRA adapter folder")
     parser.add_argument("--api", choices=["anthropic", "openai", "ollama"], help="Evaluate a hosted model instead")
     parser.add_argument("--api-model", help="Model name for --api")
+    parser.add_argument("--shots", type=int, default=0, help="With --api: show the model this many worked examples (from the training texts)")
     parser.add_argument("--name", help="Run name for the report files")
     parser.add_argument("--sets", default="synthetic,handwritten")
     parser.add_argument("--limit", type=int, help="Only the first N examples per set")
@@ -227,7 +233,7 @@ def main() -> int:
         from dotenv import load_dotenv
 
         load_dotenv()
-        predictor = APIPredictor(args.api, args.api_model)
+        predictor = APIPredictor(args.api, args.api_model, args.shots)
     elif args.model:
         predictor = MLXPredictor(args.model, args.adapter)
     else:

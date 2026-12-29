@@ -221,7 +221,7 @@ Eleven fields: reporting year, electricity and renewable electricity (kWh), natu
 pytest
 ```
 
-50 tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, the rules baseline, the error report, the sweep helpers, the research-based LoRA settings, the pipeline runner, the check on extracted values, and the evaluate, compare, gate and publish steps with a stand-in model. One test rescores the saved answers of the third run and compares the result with the published numbers. They run on Linux too; only training and inference need Apple silicon.
+51 tests cover number formatting per language, held-out phrasings never leaking into training, unit conversions in the labels, dataset validation and deduplication, the metrics, the rules baseline, the error report, the sweep helpers, the research-based LoRA settings, the pipeline runner, the check on extracted values, and the evaluate, compare, gate and publish steps with a stand-in model. One test rescores the saved answers of the third run and compares the result with the published numbers. They run on Linux too; only training and inference need Apple silicon.
 
 ## Trade-offs and what to change next
 
