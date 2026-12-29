@@ -11,7 +11,7 @@
 | natural_gas_m3 | 10 | 0 | 0 | 0 |
 | diesel_litres | 5 | 0 | 3 | 0 |
 | petrol_litres | 8 | 0 | 0 | 0 |
-| reporting_year | 0 | 5 | 0 | 0 |
+| reporting_year | 0 | 5 | 1 | 0 |
 | water_m3 | 3 | 0 | 0 | 0 |
 
 ## Examples
@@ -46,6 +46,9 @@
 **diesel_litres, missed**
 - 'Elektriciteit 2025: 534.200 kWh (2024: 561.900 kWh). Gas 2025: 41.300 m³ (2024: 44.050 m³). 12 vrachtwagens reden samen 96.500 liter diesel.' -> None (expected 96500)
 - 'Hoi Tjebbe,\n\nOverzicht 2026. In totaal ging er 168.800 kWh aan elektriciteit doorheen. Diesel voor machines en voertuigen: 450 l. (2025: 530 l) Het factuurbedra' -> None (expected 450)
+
+**reporting_year, wrong value**
+- 'Energy 2025: electricity 2,140.8 MWh, of which 856.3 MWh renewable under our PPA. Gas 0 m3 since we went all-electric in 2023.' -> 2023 (expected 2025)
 
 **district_heat_gj, missed**
 - 'Het warmteverbruik over 2024 bedroeg 2.910 GJ. In 2026 willen we onder de 2.500 GJ uitkomen.' -> None (expected 2910)

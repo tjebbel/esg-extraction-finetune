@@ -15,7 +15,7 @@ import time
 from pathlib import Path
 from typing import Protocol
 
-from .metrics import score
+from .metrics import interval, score
 from .prompts import SYSTEM, chat
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -92,12 +92,13 @@ def run(predictor: Predictor, name: str, sets: list[str], limit: int | None = No
 def compare(reports: Path = REPORTS) -> str:
     """A Markdown table of every eval_*.json in reports/."""
     runs = [json.loads(p.read_text()) for p in sorted(reports.glob("eval_*.json"))]
-    lines = ["| Run | Model | Test set | Valid JSON | Field accuracy | Exact match | Invented | Missed | s/example |", "|---|---|---|---|---|---|---|---|---|"]
+    lines = ["| Run | Model | Test set | Valid JSON | Field accuracy | Exact match | 95% interval | Invented | Missed | s/example |", "|---|---|---|---|---|---|---|---|---|---|"]
     for r in runs:
         for set_name, m in r["sets"].items():
+            low, high = interval(m["exact_match"], m["n"])
             lines.append(
                 f"| {r['name']} | {r['model']} | {set_name} ({m['n']}) | {m['json_valid']:.0%} | {m['field_accuracy']:.1%} | "
-                f"{m['exact_match']:.0%} | {m['invented']:.1%} | {m['missed']:.1%} | {m.get('seconds_per_example', 0):.2f} |"
+                f"{m['exact_match']:.0%} | {low:.0%} to {high:.0%} | {m['invented']:.1%} | {m['missed']:.1%} | {m.get('seconds_per_example', 0):.2f} |"
             )
     table = "\n".join(lines)
     (reports / "results.md").write_text("# Evaluation results\n\n" + table + "\n")
@@ -108,7 +109,7 @@ def error_analysis(name: str, reports: Path = REPORTS, examples: int = 2) -> str
     """Where a run goes wrong, per field: missed, invented, wrong value, or off by a factor 1,000 (a unit slip)."""
     from collections import Counter, defaultdict
 
-    from .schema import KEYS, has_schema, parse_output, values_equal
+    from .schema import KEYS, has_schema, matches, parse_output
 
     counts: dict[str, Counter] = defaultdict(Counter)
     samples: dict[tuple[str, str], list[str]] = defaultdict(list)
@@ -121,7 +122,7 @@ def error_analysis(name: str, reports: Path = REPORTS, examples: int = 2) -> str
                 continue
             for key in KEYS:
                 gold, got = row["answer"].get(key), parsed.get(key)
-                if values_equal(got, gold):
+                if matches(key, got, gold):
                     continue
                 if got is None:
                     kind = "missed"

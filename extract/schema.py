@@ -20,7 +20,7 @@ FIELDS: list[tuple[str, str, str]] = [
     ("water_m3", "m3", "water withdrawn"),
 ]
 KEYS = [key for key, _, _ in FIELDS]
-INTEGER_KEYS = {"reporting_year", "employees_headcount"}
+EXACT_KEYS = {"reporting_year", "employees_headcount"}  # 2024 is not "within 0.5%" of 2025
 
 
 def empty() -> dict:
@@ -39,8 +39,8 @@ def normalize(record: dict) -> dict:
                 value = float(value.replace(",", ""))
             except ValueError:
                 continue
-        value = round(float(value), 3)
-        if math.isnan(value):
+        value = round(float(value), 3) if isinstance(value, (int, float)) else math.nan  # a list or object is no value
+        if not math.isfinite(value):
             continue
         out[key] = int(value) if value.is_integer() else value
     return out
@@ -78,6 +78,11 @@ def values_equal(predicted, gold, rel_tol: float = 0.005) -> bool:
     except (TypeError, ValueError):
         return False
     return math.isclose(predicted, gold, rel_tol=rel_tol, abs_tol=1e-6)
+
+
+def matches(key: str, predicted, gold) -> bool:
+    """Is this the right value for this field? Years and people must match exactly, measured amounts within 0.5%."""
+    return values_equal(predicted, gold, rel_tol=0.0 if key in EXACT_KEYS else 0.005)
 
 
 def has_schema(record: dict | None) -> bool:

@@ -1,9 +1,11 @@
 """Fuse the adapter into the base model, write a model card and upload to the Hugging Face Hub.
 
     hf auth login                       # once, with a token that can write
-    python -m extract.publish --repo <your-username>/esg-extractor-qwen2.5-0.5b
+    python -m extract.publish --repo <your-username>/esg-extractor-qwen2.5-0.5b            # a private repository
+    python -m extract.publish --repo <your-username>/esg-extractor-qwen2.5-0.5b --public   # visible to everyone
 
-Refuses to publish a run that fails the gate in configs/gate.yaml.
+Refuses to upload anything unless two checks pass: configs/gate.yaml on the development test sets, and
+configs/release.yaml on the fresh texts that played no part in any choice (python -m extract.pipeline release).
 """
 from __future__ import annotations
 
@@ -13,7 +15,7 @@ import subprocess
 import sys
 from pathlib import Path
 
-from .evaluate import REPORTS, gate
+from .evaluate import GATE_CONFIG, REPORTS, gate
 from .prompts import SYSTEM
 from .schema import FIELDS
 
@@ -39,7 +41,7 @@ tags: [mlx, lora, information-extraction, esg, vsme, sustainability-reporting]
 
 {results}
 
-*Handwritten*: realistic examples written one by one, not generated from the training templates, and never used in training. *Synthetic*: generated examples in phrasings held out from training.
+*Synthetic*: generated examples in phrasings held out from training. *Handwritten*: realistic examples written one by one, not generated from the training templates and never used in training. *Fresh*: texts used once, for the release test. The first two sets were used during development, so the fresh set is the fairest estimate.
 
 ## Use
 
@@ -62,8 +64,22 @@ Synthetic examples with known answers plus curated, individually written ones; c
 
 ## Limits
 
-Trained on SME-style texts with these eleven fields and common units. Check extracted values before reporting them; the model can misread unusual formats or sum fields wrongly.
+Trained on SME-style texts with these eleven fields and common units. Check extracted values before reporting them: the model can misread unusual formats, sum fields wrongly or copy a figure into the wrong field. `extract/check.py` in the source repository flags values that cannot be traced to the text.
 """
+
+
+RELEASE_CONFIG = ROOT / "configs" / "release.yaml"
+
+
+def blockers(result: Path, fresh: Path) -> list[str]:
+    """Everything that stands in the way of a release; empty means it may go out."""
+    found = []
+    for path, config, how in ((result, GATE_CONFIG, "python -m extract.pipeline finetuned gate"), (fresh, RELEASE_CONFIG, "python -m extract.pipeline release")):
+        if not path.exists():
+            found.append(f"{path.name} is missing: run {how}")
+        else:
+            found += [f"{config.name}: {failure}" for failure in gate(path, config)]
+    return found
 
 
 def main() -> int:
@@ -72,13 +88,14 @@ def main() -> int:
     parser.add_argument("--base", default="Qwen/Qwen2.5-0.5B-Instruct")
     parser.add_argument("--adapter", default="adapters/qwen2.5-0.5b-esg")
     parser.add_argument("--result", type=Path, default=REPORTS / "eval_finetuned.json")
+    parser.add_argument("--fresh", type=Path, default=REPORTS / "eval_finetuned_fresh.json", help="Result of the release test")
     parser.add_argument("--source", default="https://github.com/tjebbel/esg-extraction-finetune")
-    parser.add_argument("--private", action="store_true")
+    parser.add_argument("--public", action="store_true", help="Make the repository visible to everyone (default: private)")
     args = parser.parse_args()
 
-    failures = gate(args.result)
+    failures = blockers(args.result, args.fresh)
     if failures:
-        print("Not publishing, the gate fails:\n  " + "\n  ".join(failures))
+        print("Not publishing:\n  " + "\n  ".join(failures))
         return 1
     fused = ROOT / "fused" / args.repo.split("/")[-1]
     subprocess.run(
@@ -93,7 +110,7 @@ def main() -> int:
     from huggingface_hub import HfApi
 
     api = HfApi()
-    api.create_repo(args.repo, repo_type="model", private=args.private, exist_ok=True)
+    api.create_repo(args.repo, repo_type="model", private=not args.public, exist_ok=True)
     api.upload_folder(folder_path=str(fused), repo_id=args.repo, repo_type="model", commit_message="Fused LoRA model and model card")
     print(f"Published: https://huggingface.co/{args.repo}")
     return 0

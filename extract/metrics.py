@@ -1,7 +1,18 @@
 """Scoring extraction output against the answers."""
 from __future__ import annotations
 
-from .schema import KEYS, has_schema, parse_output, values_equal
+import math
+
+from .schema import KEYS, has_schema, matches, parse_output
+
+
+def interval(share: float, n: int, z: float = 1.96) -> tuple[float, float]:
+    """95% Wilson interval for a share of n texts: what the score could be on other texts of the same kind."""
+    if n == 0:
+        return 0.0, 1.0
+    centre = (share + z * z / (2 * n)) / (1 + z * z / n)
+    half = z * math.sqrt(share * (1 - share) / n + z * z / (4 * n * n)) / (1 + z * z / n)
+    return max(0.0, centre - half), min(1.0, centre + half)
 
 
 def score(outputs: list[str], answers: list[dict]) -> dict:
@@ -24,7 +35,7 @@ def score(outputs: list[str], answers: list[dict]) -> dict:
         all_right = True
         for key in KEYS:
             gold, predicted = answer.get(key), parsed.get(key)
-            correct = ok and values_equal(predicted, gold)
+            correct = ok and matches(key, predicted, gold)
             right += correct
             per_field[key] += correct
             all_right &= correct
