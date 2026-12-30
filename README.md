@@ -18,6 +18,15 @@ This looks simple until you count what can go wrong: Dutch `1.024` means one tho
 
 The question this project answers is a business one: **is fine-tuning a small model worth it here, compared with an afternoon of regular expressions or a prompt to a bigger model?** So every model is compared with a rule-based baseline that is already measured, and the release gate requires beating it.
 
+## In short
+
+| Question | Answer so far |
+|---|---|
+| Is the fine-tune better than rules? | Yes: 83% of 300 synthetic texts fully right against 68%, and 19 of 24 individually written texts against 12 |
+| Better than a prompt to a bigger model? | On the synthetic texts yes. On the 24 individually written ones a 7B model with four examples got 21 right, so [not shown](#is-a-bigger-model-with-only-instructions-just-as-good) |
+| What does it buy, then? | Valid JSON every time, fewer wrong fields, and a model fourteen times smaller |
+| Is it released? | No. It passed the gate, and still has to pass a release test on texts it has never seen |
+
 ## Pipeline
 
 ```mermaid
@@ -96,6 +105,27 @@ python -m extract.publish --repo <your-username>/esg-extractor-qwen2.5-0.5b     
 ```
 
 ## Results
+
+### Is a bigger model with only instructions just as good?
+
+Measured on 29 December 2026: the open models Qwen2.5 3B and 7B, six and fourteen times the size of the fine-tuned one, got the same prompt through Ollama, with no training. Once with the instructions alone and once with four worked examples from the training texts in front ([workflow](.github/workflows/local-model.yml), free, on GitHub's machines):
+
+| Model | Synthetic (300): field accuracy | Exact match | Individually written (24): field accuracy | Exact match |
+|---|---|---|---|---|
+| Rules, no model | 96.0% | 68% | 90.9% | 50% |
+| 3B, instructions only | 82.0% | 46% | 69.3% | 54% |
+| 3B, four examples | 93.4% | 54% | 94.7% | 58% |
+| 7B, instructions only | 90.2% | 76% | 78.0% | 67% |
+| 7B, four examples | 95.7% | 78% | 95.1% | 88% |
+| **Fine-tuned 0.5B (run 3)** | **98.4%** | **83%** | **98.1%** | 79% |
+
+* **On the 300 synthetic texts the fine-tuned model is ahead of everything**, in exact match (83% against 78%, intervals 79 to 87 and 73 to 82) and more clearly in field accuracy.
+* **On the 24 individually written texts the 7B model with examples got 21 right and the fine-tuned model 19.** The intervals (69% to 96% and 60% to 91%) overlap almost entirely, so this decides nothing, but it does not show the fine-tune winning on the texts that look most like real use. Its field accuracy is still higher there, 98.1% against 95.1%: when the fine-tuned model is wrong, it is wrong in fewer fields.
+* **Four examples matter more than model size.** They lift the 3B model from 82% to 93% field accuracy, and they fix most of the invalid JSON: without examples the 7B model returned unusable output for 8% of the synthetic and 21% of the individually written texts. The fine-tuned model returned valid JSON every time.
+* **The small model is far cheaper to run.** The 7B model took about 29 seconds per text on a GitHub CPU machine; the fine-tuned model takes 2.6 seconds on the iMac. The machines differ, so the ratio is rough, but a model fourteen times smaller stays much faster on any hardware.
+* **So the honest conclusion is narrower than "fine-tuning wins":** for this task, a 7B model with a handful of examples comes close without any training, and fine-tuning buys reliability of the output format, fewer wrong fields and speed. A frontier model has not been measured.
+
+### First run: better than the rules, not yet good enough
 
 Measured on an Apple-silicon iMac, on both test sets. The fine-tuned rows are the first run, of 25 December 2026 ([`reports/eval_run1.json`](reports/eval_run1.json)); a [second run](#second-run-new-data-and-a-lower-learning-rate) scored about the same and a [third](#third-run-the-gate-passes) reached 83% exact match on the synthetic set:
 
@@ -196,25 +226,6 @@ For the third run, district heat went back to 15% of the training texts, on-site
 * **Checking 42 of 300 texts covers 34 of the 50 with a mistake.** Of the 258 texts without a flag, 242 are fully right: 94%, against 83% without the check.
 * **What it cannot see:** most of the other mistakes are values the model skipped and the rules missed too.
 * **The same caveat applies:** both sets were used during development, and one word was added to the check after a false alarm on them. `python -m extract.infer` prints the flags with every answer.
-
-### Is a bigger model with only instructions just as good?
-
-Measured on 29 December 2026: the open models Qwen2.5 3B and 7B, six and fourteen times the size of the fine-tuned one, got the same prompt through Ollama, with no training. Once with the instructions alone and once with four worked examples from the training texts in front ([workflow](.github/workflows/local-model.yml), free, on GitHub's machines):
-
-| Model | Synthetic (300): field accuracy | Exact match | Individually written (24): field accuracy | Exact match |
-|---|---|---|---|---|
-| Rules, no model | 96.0% | 68% | 90.9% | 50% |
-| 3B, instructions only | 82.0% | 46% | 69.3% | 54% |
-| 3B, four examples | 93.4% | 54% | 94.7% | 58% |
-| 7B, instructions only | 90.2% | 76% | 78.0% | 67% |
-| 7B, four examples | 95.7% | 78% | 95.1% | 88% |
-| **Fine-tuned 0.5B (run 3)** | **98.4%** | **83%** | **98.1%** | 79% |
-
-* **On the 300 synthetic texts the fine-tuned model is ahead of everything**, in exact match (83% against 78%, intervals 79 to 87 and 73 to 82) and more clearly in field accuracy.
-* **On the 24 individually written texts the 7B model with examples got 21 right and the fine-tuned model 19.** The intervals (69% to 96% and 60% to 91%) overlap almost entirely, so this decides nothing, but it does not show the fine-tune winning on the texts that look most like real use. Its field accuracy is still higher there, 98.1% against 95.1%: when the fine-tuned model is wrong, it is wrong in fewer fields.
-* **Four examples matter more than model size.** They lift the 3B model from 82% to 93% field accuracy, and they fix most of the invalid JSON: without examples the 7B model returned unusable output for 8% of the synthetic and 21% of the individually written texts. The fine-tuned model returned valid JSON every time.
-* **The small model is far cheaper to run.** The 7B model took about 29 seconds per text on a GitHub CPU machine; the fine-tuned model takes 2.6 seconds on the iMac. The machines differ, so the ratio is rough, but a model fourteen times smaller stays much faster on any hardware.
-* **So the honest conclusion is narrower than "fine-tuning wins":** for this task, a 7B model with a handful of examples comes close without any training, and fine-tuning buys reliability of the output format, fewer wrong fields and speed. A frontier model has not been measured.
 
 ### Reading the scores
 
