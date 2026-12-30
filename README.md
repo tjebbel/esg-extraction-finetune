@@ -197,12 +197,31 @@ For the third run, district heat went back to 15% of the training texts, on-site
 * **What it cannot see:** most of the other mistakes are values the model skipped and the rules missed too.
 * **The same caveat applies:** both sets were used during development, and one word was added to the check after a false alarm on them. `python -m extract.infer` prints the flags with every answer.
 
+### Is a bigger model with only instructions just as good?
+
+Measured on 29 December 2026: the open models Qwen2.5 3B and 7B, six and fourteen times the size of the fine-tuned one, got the same prompt through Ollama, with no training. Once with the instructions alone and once with four worked examples from the training texts in front ([workflow](.github/workflows/local-model.yml), free, on GitHub's machines):
+
+| Model | Synthetic (300): field accuracy | Exact match | Individually written (24): field accuracy | Exact match |
+|---|---|---|---|---|
+| Rules, no model | 96.0% | 68% | 90.9% | 50% |
+| 3B, instructions only | 82.0% | 46% | 69.3% | 54% |
+| 3B, four examples | 93.4% | 54% | 94.7% | 58% |
+| 7B, instructions only | 90.2% | 76% | 78.0% | 67% |
+| 7B, four examples | 95.7% | 78% | 95.1% | 88% |
+| **Fine-tuned 0.5B (run 3)** | **98.4%** | **83%** | **98.1%** | 79% |
+
+* **On the 300 synthetic texts the fine-tuned model is ahead of everything**, in exact match (83% against 78%, intervals 79 to 87 and 73 to 82) and more clearly in field accuracy.
+* **On the 24 individually written texts the 7B model with examples got 21 right and the fine-tuned model 19.** The intervals (69% to 96% and 60% to 91%) overlap almost entirely, so this decides nothing, but it does not show the fine-tune winning on the texts that look most like real use. Its field accuracy is still higher there, 98.1% against 95.1%: when the fine-tuned model is wrong, it is wrong in fewer fields.
+* **Four examples matter more than model size.** They lift the 3B model from 82% to 93% field accuracy, and they fix most of the invalid JSON: without examples the 7B model returned unusable output for 8% of the synthetic and 21% of the individually written texts. The fine-tuned model returned valid JSON every time.
+* **The small model is far cheaper to run.** The 7B model took about 29 seconds per text on a GitHub CPU machine; the fine-tuned model takes 2.6 seconds on the iMac. The machines differ, so the ratio is rough, but a model fourteen times smaller stays much faster on any hardware.
+* **So the honest conclusion is narrower than "fine-tuning wins":** for this task, a 7B model with a handful of examples comes close without any training, and fine-tuning buys reliability of the output format, fewer wrong fields and speed. A frontier model has not been measured.
+
 ### Reading the scores
 
 * Every exact-match score in [`reports/results.md`](reports/results.md) now has a 95% Wilson interval. On 24 texts it is wide: 79% means somewhere between 60% and 91%.
 * Until 29 December, a year or headcount within 0.5% counted as right, so 2024 passed for 2025. Both now have to match exactly. Rescoring the saved answers changed one number: the rules baseline on the individually written set went from 91.3% to 90.9% field accuracy. The answers of the first two fine-tuning runs were not kept, so those rows could not be rescored.
 
-The rules were written while looking at synthetic examples only ([`reports/errors_rules.md`](reports/errors_rules.md) shows what they miss). CI rebuilds the data and checks that the baseline numbers reproduce. Prompted-model rows can be added with `--api`.
+The rules were written while looking at synthetic examples only ([`reports/errors_rules.md`](reports/errors_rules.md) shows what they miss). CI rebuilds the data and checks that the baseline numbers reproduce. The prompted-model rows come from `--api ollama`, with `--shots 4` for the rows with examples.
 
 ## The data
 
@@ -228,7 +247,7 @@ pytest
 * **Synthetic training data.** It costs nothing, has perfect labels and can be regenerated, but it is cleaner than real email. That is why the release gate also uses 24 individually written texts, and why that set should grow first.
 * **A 0.5B model.** It trains on a Mac without a GPU server and runs almost anywhere. A larger model would probably score higher, but perhaps not by much: in a comparable study on merchant data, a 0.8B model reached 94.75% F1 against 96.75% for an 8B model with the same recipe ([Huang et al. 2026](https://arxiv.org/abs/2606.08051), preprint). The pipeline makes the size a one-line change, and the gate would show whether it pays.
 * **LoRA instead of full fine-tuning.** Across 310 fine-tunes, LoRA models beat their base models by 34 points on average ([Zhao et al. 2024](https://arxiv.org/abs/2405.00732), abstract). On programming and mathematics, though, LoRA at standard ranks clearly trailed full fine-tuning ([Biderman et al. 2024](https://arxiv.org/abs/2405.09673), abstract). So a higher rank is worth testing before a larger model.
-* **A rules baseline as the bar.** Regular expressions already reach 91% field accuracy on the individually written set, so the fine-tune has to earn its place. The pipeline can score a prompted large model next to it for the same reason.
+* **A rules baseline as the bar.** Regular expressions already reach 91% field accuracy on the individually written set, so the fine-tune has to earn its place. Prompted 3B and 7B models are scored next to it for the same reason.
 * **Exact match as the headline metric.** It is strict, since one wrong field fails the whole text, and it matches how the output is used: a report cannot be half right.
 * **First in line:** collect a few hundred real, anonymised SME texts, because every number here is limited by how realistic the test set is.
 

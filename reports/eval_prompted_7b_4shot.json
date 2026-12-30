@@ -1,0 +1,50 @@
+{
+  "name": "prompted_7b_4shot",
+  "model": "ollama:qwen2.5:7b, 4 examples",
+  "sets": {
+    "synthetic": {
+      "n": 300,
+      "json_valid": 0.98,
+      "field_accuracy": 0.9569696969696969,
+      "exact_match": 0.78,
+      "invented": 0.005997001499250375,
+      "missed": 0.06543494996150885,
+      "per_field": {
+        "reporting_year": 0.9633333333333334,
+        "electricity_kwh": 0.94,
+        "renewable_electricity_kwh": 0.96,
+        "natural_gas_m3": 0.9633333333333334,
+        "diesel_litres": 0.9766666666666667,
+        "petrol_litres": 0.97,
+        "district_heat_gj": 0.95,
+        "employees_headcount": 0.97,
+        "employees_fte": 0.9733333333333334,
+        "waste_tonnes": 0.8933333333333333,
+        "water_m3": 0.9666666666666667
+      },
+      "seconds_per_example": 28.935
+    },
+    "handwritten": {
+      "n": 24,
+      "json_valid": 0.9583333333333334,
+      "field_accuracy": 0.9507575757575758,
+      "exact_match": 0.875,
+      "invented": 0.0,
+      "missed": 0.021505376344086023,
+      "per_field": {
+        "reporting_year": 0.9583333333333334,
+        "electricity_kwh": 0.9583333333333334,
+        "renewable_electricity_kwh": 0.9583333333333334,
+        "natural_gas_m3": 0.9583333333333334,
+        "diesel_litres": 0.9583333333333334,
+        "petrol_litres": 0.9583333333333334,
+        "district_heat_gj": 0.9583333333333334,
+        "employees_headcount": 0.9583333333333334,
+        "employees_fte": 0.9583333333333334,
+        "waste_tonnes": 0.875,
+        "water_m3": 0.9583333333333334
+      },
+      "seconds_per_example": 26.664
+    }
+  }
+}
