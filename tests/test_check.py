@@ -94,3 +94,15 @@ def test_published_scores_match_the_saved_answers(name):
     published = json.loads((REPORTS / "eval_run3.json").read_text())["sets"][name]
     rescored = score([r["output"] for r in rows], [r["answer"] for r in rows])
     assert {k: rescored[k] for k in rescored} == {k: published[k] for k in rescored}
+
+
+def test_a_number_of_hundreds_of_digits_is_a_wrong_answer_not_a_crash():
+    """A small model can get stuck repeating a digit; one such reply must not stop an evaluation."""
+    from extract.metrics import score
+    from extract.schema import KEYS, normalize, parse_output
+
+    record = {key: None for key in KEYS} | {"water_m3": int("1" + "0" * 400)}
+    result = score([json.dumps(record)], [{"water_m3": 5}])
+    assert result["json_valid"] == 1 and result["missed"] == 1 and result["exact_match"] == 0
+    assert normalize(record)["water_m3"] is None and "water_m3" in suspicious(record, "Water: 5 m3")
+    assert parse_output('{"water_m3": ' + "9" * 5000 + "}") is None  # more digits than Python reads
