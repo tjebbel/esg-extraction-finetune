@@ -39,7 +39,10 @@ def normalize(record: dict) -> dict:
                 value = float(value.replace(",", ""))
             except ValueError:
                 continue
-        value = round(float(value), 3) if isinstance(value, (int, float)) else math.nan  # a list or object is no value
+        try:
+            value = round(float(value), 3) if isinstance(value, (int, float)) else math.nan  # a list or object is no value
+        except OverflowError:  # a model that kept repeating a digit
+            continue
         if not math.isfinite(value):
             continue
         out[key] = int(value) if value.is_integer() else value
@@ -63,7 +66,7 @@ def parse_output(text: str) -> dict | None:
                 if depth == 0:
                     try:
                         data = json.loads(text[start : end + 1])
-                    except json.JSONDecodeError:
+                    except ValueError:  # not JSON, or a number of thousands of digits
                         break
                     return data if isinstance(data, dict) else None
         start = text.find("{", start + 1)
@@ -75,7 +78,7 @@ def values_equal(predicted, gold, rel_tol: float = 0.005) -> bool:
         return gold is None and predicted is None
     try:
         predicted, gold = float(predicted), float(gold)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         return False
     return math.isclose(predicted, gold, rel_tol=rel_tol, abs_tol=1e-6)
 

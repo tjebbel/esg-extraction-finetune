@@ -81,7 +81,13 @@ def suspicious(record: dict, text: str) -> dict[str, str]:
     """Field -> why a person should look at it. An empty dict means nothing stands out."""
     readings = numbers_in(text)
     flags: dict[str, str] = {}
-    values = {key: float(record[key]) for key in KEYS if isinstance(record.get(key), (int, float)) and not isinstance(record.get(key), bool)}
+    values: dict[str, float] = {}
+    for key in KEYS:
+        if isinstance(record.get(key), (int, float)) and not isinstance(record.get(key), bool):
+            try:
+                values[key] = float(record[key])
+            except OverflowError:
+                flags[key] = "this number is not in the text"
     for key, value in values.items():
         if value and not _traceable(key, value, readings):
             flags[key] = "this number is not in the text"
